@@ -1,0 +1,32 @@
+<!-- Managed by .vibe/skills/init: edit .vibe/skills/init/references/agents-md-workflow.md and rerun init.sh. Changes made here are overwritten. -->
+## Workflow
+
+The default agent (plain `vibe`, no `--agent`) is the single user-facing agent and runs the whole loop — it orchestrates: plans, dispatches, reviews, escalates. The guard gives it full local permissions; only remote git operations (push, merge on the host) ask for human approval.
+
+**Flow:** GitHub issue → the default agent outlines the plan in `docs/plans/<issue>-<slug>.md` (spawning **Explore** subagents for `path:line` research and the **Wiki** subagent to sync `docs/wiki/`) → **a human approves the plan** → the default agent dispatches a **Builder as a separate process** via `.vibe/skills/git/scripts/spawn-builder.sh <feat|fix> <issue> <slug> "<brief>"` — a worktree under `.worktrees/` with the branch cut from `dev`, then `vibe --agent builder "..."` inside it (never an in-session `agents_spawn` child, which would inherit the parent's hook rules) → the Builder works test-first on `feat/<issue>-<slug>`, commits the plan first, and opens a PR into `dev` (6-bullet body per the `pr-summary` skill) → a fresh-context **Reviewer** subagent returns an adversarial pass/fail with `path:line` → on fail, findings go back to the Builder on the same branch (**max 2 retries**, then escalate to the human with the PR marked blocked) → **a human merges** in GitHub.
+
+**One issue = one branch = one plan.**
+- Plans: `docs/plans/<issue>-<slug>.md`. The Builder commits the plan first on its branch.
+- Decisions: `docs/adr/`.
+- Project wiki: `docs/wiki/`. Before exploring the code, read `docs/wiki/repo-map.md` and `docs/wiki/index.md`. The Wiki subagent keeps the pages current; the Builder updates the pages for files it changes.
+
+**Branches and commits**
+- `feat/<issue>-<slug>` or `fix/<issue>-<slug>` from `dev`; `hotfix/<issue>-<slug>` from `main`. Slug: kebab-case, at most 5 words. Create the branch with `.vibe/skills/git/scripts/start-branch.sh`.
+- Conventional Commits: `<type>(<scope>): <subject>`. A breaking change needs a `!` and an ADR.
+- PR titles are a Conventional Commit ending in `(#<issue>)`. Open PRs with `.vibe/skills/git/scripts/open-feature-pr.sh`.
+
+**Merging:** agents never merge, never push to `main` or `dev`, and never force-push. Only humans merge. `dev` → `main` is a human release PR, tagged.
+
+**Skills:** load the skill for the work before starting; it is not always loaded automatically.
+
+| Work | Skill |
+|---|---|
+| Branches, commits, PRs, hotfixes, releases | `git` |
+| API endpoints, OpenAPI, errors, auth, logging | `backend` |
+| Schema, migrations, queries | `database` |
+| UI components, state, accessibility | `frontend` |
+| Writing code or fixing bugs (test-first, debugging, proof of done) | `dev-loop` |
+| The 6-bullet PR body (what, why+issue, files, tests/evidence, risks, rollback) | `pr-summary` |
+| Reading or maintaining the project wiki (`docs/wiki/`) | `wiki` |
+
+**Subagents** (spawned with `agents_spawn`, read-only unless noted): `explore` (research, answers with `path:line`), `reviewer` (adversarial PR review, fresh context per PR), `wiki` (keeps `docs/wiki/` current; writes only `docs/wiki/`).
