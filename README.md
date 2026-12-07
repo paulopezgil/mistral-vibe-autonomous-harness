@@ -1,6 +1,6 @@
 # Mistral Vibe Autonomous Harness
 
-A drop-in `.vibe/` folder for Mistral Vibe: agents work without constant permission pop-ups, and a guard hook keeps them safe — free rein locally, a human nod only for anything that touches the remote.
+A drop-in `.vibe/` harness that makes Mistral Vibe fully autonomous in your project. The main agent stays in charge and gets a small set of tools — guard hooks, specialized subagents, reusable skills — instead of a rigid hard-coded process. A Git-based workflow (feature branches, PRs, human-only merges) is enforced on the remote; local work stays completely free.
 
 ## Install
 
