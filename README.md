@@ -21,10 +21,20 @@ Then run `vibe` in the project root and trust the folder once. New empty project
 ## What's inside
 
 - **`/init` command** — run it once after installing. It creates `docs/`, writes `AGENTS.md` (workflow + your project's commands and layout), and sets up `.gitignore`. Rerun it any time after updating `.vibe/`; it never commits.
-- **Hooks** — two small scripts Vibe runs automatically: one remembers which agent is active, one checks every file write and shell command against the rules in `hooks/lib/guard.sh`. Result: agents can do anything locally, can't touch `.vibe/`/`.github/`, and any `git push` / PR merge / branch-protection change asks you first. Test it with `bash hooks/tests/guard_test.sh`.
+- **Hooks** — two small scripts Vibe runs automatically: one remembers which agent is active, one checks every file write and shell command against the rules in `hooks/lib/guard.sh`. See [Guardrails](#guardrails) below. Test them with `bash hooks/tests/guard_test.sh`.
 - **Agents** — `vibe` with no flag is the main agent: it plans, and dispatches work. `vibe --agent builder "..."` runs a builder (full local access, opens PRs, never merges). Read-only helpers: `explore` (research), `reviewer` (checks PRs), `wiki` (keeps `docs/wiki/` up to date).
 - **Wiki** — `docs/wiki/` is the project's memory so agents don't re-explore everything each session: a generated `repo-map.md` (structure map) plus curated topic pages with `path:line` citations. The `wiki` agent keeps it current; `docs/wiki/repo-map.md` regenerates with `.vibe/skills/wiki/scripts/repo-map.sh`.
 - **Skills** — `init`, `git` (branches/PRs via `start-branch.sh`, `spawn-builder.sh`, `open-feature-pr.sh`), `dev-loop`, `backend`, `database`, `frontend`, `pr-summary` (the 6-part PR body), `wiki`.
+
+## Guardrails
+
+The hooks enforce a simple rule set, so agents can work freely without surprises:
+
+- **Anything local is allowed** — commits, branches, tests, pushing feature branches, opening PRs.
+- **The harness itself is protected** — agents can't modify `.vibe/` or most of `.github/` (CI files under `.github/workflows/` are excepted, so a fresh repo can set up its own checks).
+- **`main` and `dev` on GitHub are protected** — pushes that could move them remotely are denied; merging, closing PRs/issues, and other remote changes always ask you first.
+
+Only humans merge PRs. The exact rules live in `hooks/lib/guard.sh` and are covered by `hooks/tests/guard_test.sh`.
 
 ## Workflow
 
