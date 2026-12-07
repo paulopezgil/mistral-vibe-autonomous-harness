@@ -124,6 +124,20 @@ _has_dotdot() { [[ "$1" =~ (^|/)\.\.(/|$) ]]; }
 # case-insensitive, so .VIBE/ is the same folder).
 _touches_config() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.(vibe|github)(/|[[:space:]\"\']|$) ]]; }
 
+# True when the command can modify files: a redirect (>, >>) or a
+# file-mutating command. fd duplications (2>&1, &>) do not create files.
+# A bare mention of .vibe/ or .github/ (cd .vibe, echo "...", a commit
+# message) carries no write signal and is not a change.
+_config_write_signal() {
+    local lcmd
+    lcmd=$(_lower "$1")
+    lcmd="${lcmd//2>&1/}"; lcmd="${lcmd//1>&2/}"; lcmd="${lcmd//&>>/}"; lcmd="${lcmd//&>/}"
+    [[ "$lcmd" == *'>'* ]] && return 0
+    [[ "$lcmd" =~ (^|[^[:alnum:]_.-])(cp|mv|rm|rmdir|ln|touch|mkdir|tee|install|rsync|truncate|chmod|chown|chgrp|dd|sed|find|xargs|perl|python[0-9]*|node|ruby|php|bash|sh)([[:space:]]|$) ]] && return 0
+    [[ "$lcmd" =~ ${GIT}(checkout|restore|clean|stash)([[:space:]]|-) ]] && return 0
+    return 1
+}
+
 # ---------------------------------------------------------------- writes
 
 _guard_explore_write() { _deny "Explore is read-only"; }
@@ -275,9 +289,10 @@ _guard_builder_shell() {
         _allow; return 0
     fi
 
-    # .vibe/ and .github/ through the shell (cp, sed -i, mv, ...): anything that
-    # mentions them and is not read-only or a plain skill script is a write.
-    if (( ! is_script )) && _touches_config "$cmd"; then
+    # .vibe/ and .github/ through the shell (cp, sed -i, mv, echo > ...): deny
+    # only commands that both mention them and can write; a bare mention
+    # (cd .vibe, echo, a commit message) is allowed.
+    if (( ! is_script )) && _touches_config "$cmd" && _config_write_signal "$cmd"; then
         _deny "cannot change .vibe/ or .github/; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh, otherwise ask a human"; return 1
     fi
 

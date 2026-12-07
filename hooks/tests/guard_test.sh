@@ -159,6 +159,24 @@ check deny  builder bash "cd /repo && .vibe/skills/init/scripts/init.sh && rm -r
 check deny  builder bash "cd /repo && cp x .vibe/hooks.toml"
 check deny  builder bash "sed -i s/a/b/ .github/workflows/ci.yml"
 check deny  builder bash "echo x > .Vibe/config.toml"
+# a bare mention of .vibe/.github is not a write: no false positives on cd, echo, etc.
+check allow builder bash "cd .vibe"
+check allow builder bash "cd .vibe/hooks"
+check allow builder bash "cd .github && ls"
+check allow builder bash "cd .vibe && cat hooks.toml"
+check allow builder bash "echo see .vibe/hooks"
+check allow builder bash 'git commit -m "tweak .vibe docs"'
+check allow default bash "cd .vibe"
+check allow default bash "gh issue comment 5 --body 'check .vibe/hooks'"
+# ...but commands that can write and mention them are still denied
+check deny  builder bash "rm -rf .vibe"
+check deny  builder bash "mv .vibe x"
+check deny  builder bash "touch .vibe/hooks/x"
+check deny  builder bash "echo x >> .github/x"
+check deny  builder bash "cat /etc/passwd > .vibe/log"
+check deny  builder bash "cd .vibe && rm -rf hooks"
+check deny  builder bash "find .vibe -delete"
+check deny  builder bash "git checkout -- .vibe/hooks.toml"
 check allow builder bash '.vibe/skills/git/scripts/open-feature-pr.sh --title "feat(a): b (#1)" --evidence "$(npm test 2>&1 | tail -5)"'
 check allow builder bash ".vibe/skills/backend/scripts/check-openapi.sh openapi.yaml"
 check deny  builder bash ".vibe/skills/git/scripts/start-branch.sh feat 1 x; cp a .vibe/b"
@@ -244,6 +262,8 @@ e2e deny  "{\"tool_name\":\"file_system.write_file\",\"tool_input\":{\"path\":\"
 e2e allow "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"git commit -m x\"},$cwd,\"session_id\":\"B1\"}"
 e2e ask   "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"git push origin main\"},$cwd,\"session_id\":\"B1\"}"
 e2e allow "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"git merge dev\"},$cwd,\"session_id\":\"B1\"}"
+e2e allow "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"cd .vibe\"},$cwd,\"session_id\":\"B1\"}"
+e2e deny  "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"rm -rf .vibe\"},$cwd,\"session_id\":\"B1\"}"
 echo '{"hook_event_name":"pre_llm","session_id":"W1","parent_session_id":"O1","agent_name":"wiki"}' | hook session-agent.sh
 e2e allow "{\"tool_name\":\"file_system.write_file\",\"tool_input\":{\"path\":\"docs/wiki/index.md\"},$cwd,\"session_id\":\"W1\",\"parent_session_id\":\"O1\"}"
 e2e deny  "{\"tool_name\":\"file_system.write_file\",\"tool_input\":{\"path\":\"src/a.ts\"},$cwd,\"session_id\":\"W1\",\"parent_session_id\":\"O1\"}"
