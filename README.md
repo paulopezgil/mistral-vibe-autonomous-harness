@@ -4,6 +4,8 @@ A drop-in `.vibe/` folder for Mistral Vibe: agents work without constant permiss
 
 ## Install
 
+To install the harness as a `.vibe/` folder, run the following commands:
+
 ```bash
 cd my-project
 git clone --depth 1 -b dev https://github.com/paulopezgil/mistral-vibe-autonomous-harness .vibe
@@ -16,8 +18,6 @@ To keep `.vibe/` out of your repo (your own local setup, nothing committed):
 echo '.vibe/' >> .gitignore
 ```
 
-Then run `vibe` in the project root and trust the folder once. New empty project with no git repo yet? Run `.vibe/skills/init/scripts/new-project.sh` once to create `main` + `dev`.
-
 To update `.vibe/` to the latest template, re-clone over it and rerun `/init`:
 
 ```bash
@@ -27,52 +27,44 @@ rm -rf .vibe/.git
 # then in vibe: /init
 ```
 
-## Guardrails
+## What's inside
 
-The hooks enforce a simple rule set, so agents can work freely without surprises. Only humans merge PRs.
+### Guardrails (hooks)
 
-### Local work is free
+Two small hook scripts Vibe runs automatically (wired up in `hooks.toml`):
 
-Anything local is allowed — commits, branches, tests, builds, pushing feature branches, opening PRs. No permission pop-ups for day-to-day work.
+- **`session-agent`** (`hooks/session-agent.sh`) — on every model call, records which agent this session is running, so the guard knows which rules apply; forgotten again at session end.
+- **`pre-tool-guard`** (`hooks/pre-tool-guard.sh`) — before every file write or shell command, checks it against the rules in `hooks/lib/guard.sh`: allow, deny, or ask you. If the guard itself fails, the call is denied (strict mode).
 
-### The harness itself is protected
+What they enforce, at a high level:
 
-Agents can't modify `.vibe/` or most of `.github/`. CI files under `.github/workflows/` are the one exception, so a fresh repo can set up its own automated checks.
+- **Anything local is allowed** — commits, branches, tests, pushing feature branches, opening PRs. No permission pop-ups for day-to-day work.
+- **The harness itself is protected** — agents can't modify `.vibe/` or most of `.github/` (CI files under `.github/workflows/` are excepted, so a fresh repo can set up its own checks).
+- **`main` and `dev` on GitHub are protected** — pushes that could move them remotely are denied; merging, closing PRs/issues, and other remote changes always ask you first. Only humans merge PRs; branch protection on GitHub is the backstop.
 
-### `main` and `dev` on GitHub are protected
+### Skills
 
-Pushes that could move `main` or `dev` on the remote are denied outright. Merging, closing PRs or issues, and other remote changes always ask you first. Branch protection on GitHub is the backstop.
+* `/init` — run it once after installing (rerun it after updating `.vibe/`). It creates `docs/`, writes `AGENTS.md` (workflow + your project's commands and layout), and sets up `.gitignore`. It never commits.
+* `git` — branches and PRs via `start-branch.sh`, `spawn-builder.sh`, `open-feature-pr.sh`, plus the 6-part PR body in `references/pr-body.md`.
+* `dev-loop` — the Builder's working method: test-first (red → green → refactor, one Conventional Commit per behaviour), one hypothesis at a time when debugging, and a proof-of-done checklist (`references/verification.md`) before claiming anything works.
+* `backend` — API work: OpenAPI spec as source of truth (validated with `scripts/check-openapi.sh`), RFC 9457 problem-details errors, auth checked on every request, OpenTelemetry structured logs, and for FastAPI/FastMCP a thin-endpoints layout with logic in `services/<concept>/`, one function per file.
+* `database` — schema and queries: forward-only zero-downtime migrations (expand then contract, `CONCURRENTLY` indexes, rollback note each, linted with `scripts/lint-migrations.sh`), parameterized queries with no N+1, Postgres RLS and constraints.
+* `frontend` — UI work: small composable components with colocated tests, props over global state, no business logic in views, semantic HTML first, keyboard navigation and WCAG AA contrast.
+* `llm` — the house prompt format (`references/prompt-format.md`): prompts in version-controlled files, opening paragraph, `#` sections, bulleted guidelines.
+* `wiki` — keeps `docs/wiki/` current.
 
-The exact rules live in `hooks/lib/guard.sh` and are covered by `hooks/tests/guard_test.sh`.
-
-## Skills
-
-- **`/init`** — run it once after installing (rerun it after updating `.vibe/`). It creates `docs/`, writes `AGENTS.md` (workflow + your project's commands and layout), and sets up `.gitignore`. It never commits.
-- **`git`** — branches and PRs via `start-branch.sh`, `spawn-builder.sh`, `open-feature-pr.sh`.
-- **`dev-loop`, `backend`, `database`, `frontend`** — project-type workflows.
-- **`pr-summary`** — the 6-part PR body.
-- **`wiki`** — keeps `docs/wiki/` current.
-
-## Hooks
-
-Small scripts Vibe runs automatically (wired up in `hooks.toml`):
-
-- **`session-agent`** — on every model call, records which agent this session is running, so the guard knows which rules apply; forgotten again at session end.
-- **`pre-tool-guard`** — before every file write or shell command, checks it against the [Guardrails](#guardrails): allow, deny, or ask you. If the guard itself fails, the call is denied (strict mode).
-
-Test them with `bash hooks/tests/guard_test.sh`.
-
-## Agents
+### Agents
 
 - **`vibe` (default)** — the main agent you talk to: it plans and dispatches work.
 - **`vibe --agent builder "..."`** — a builder with full local access; it codes test-first, opens PRs, never merges.
 - **Read-only helpers** — `explore` (research), `reviewer` (checks PRs), `wiki` (keeps the memory current).
 
-## Memory
+### Memory
 
-`docs/wiki/` is the project's memory, so agents don't re-explore everything each session: a generated `repo-map.md` (structure map, correct by construction) plus curated topic pages with `path:line` citations. The `wiki` agent keeps it current; regenerate the map with `.vibe/skills/wiki/scripts/repo-map.sh`.
+- **`docs/wiki/`** — the project's memory, so agents don't re-explore everything each session: a generated `repo-map.md` (structure map, correct by construction) plus curated topic pages with `path:line` citations.
+- Regenerate the map with `.vibe/skills/wiki/scripts/repo-map.sh`; the `wiki` agent keeps the pages current.
 
-## Workflow
+## Suggested Workflow
 
 1. You ask for something ("implement issue #12").
 2. The main agent writes a short plan into `docs/plans/` — **you approve it**.
