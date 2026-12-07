@@ -27,23 +27,50 @@ rm -rf .vibe/.git
 # then in vibe: /init
 ```
 
-## What's inside
-
-- **`/init` command** — run it once after installing. It creates `docs/`, writes `AGENTS.md` (workflow + your project's commands and layout), and sets up `.gitignore`. Rerun it any time after updating `.vibe/`; it never commits.
-- **Hooks** — two small scripts Vibe runs automatically: one remembers which agent is active, one checks every file write and shell command against the rules in `hooks/lib/guard.sh`. See [Guardrails](#guardrails) below. Test them with `bash hooks/tests/guard_test.sh`.
-- **Agents** — `vibe` with no flag is the main agent: it plans, and dispatches work. `vibe --agent builder "..."` runs a builder (full local access, opens PRs, never merges). Read-only helpers: `explore` (research), `reviewer` (checks PRs), `wiki` (keeps `docs/wiki/` up to date).
-- **Wiki** — `docs/wiki/` is the project's memory so agents don't re-explore everything each session: a generated `repo-map.md` (structure map) plus curated topic pages with `path:line` citations. The `wiki` agent keeps it current; `docs/wiki/repo-map.md` regenerates with `.vibe/skills/wiki/scripts/repo-map.sh`.
-- **Skills** — `init`, `git` (branches/PRs via `start-branch.sh`, `spawn-builder.sh`, `open-feature-pr.sh`), `dev-loop`, `backend`, `database`, `frontend`, `pr-summary` (the 6-part PR body), `wiki`.
-
 ## Guardrails
 
-The hooks enforce a simple rule set, so agents can work freely without surprises:
+The hooks enforce a simple rule set, so agents can work freely without surprises. Only humans merge PRs.
 
-- **Anything local is allowed** — commits, branches, tests, pushing feature branches, opening PRs.
-- **The harness itself is protected** — agents can't modify `.vibe/` or most of `.github/` (CI files under `.github/workflows/` are excepted, so a fresh repo can set up its own checks).
-- **`main` and `dev` on GitHub are protected** — pushes that could move them remotely are denied; merging, closing PRs/issues, and other remote changes always ask you first.
+### Local work is free
 
-Only humans merge PRs. The exact rules live in `hooks/lib/guard.sh` and are covered by `hooks/tests/guard_test.sh`.
+Anything local is allowed — commits, branches, tests, builds, pushing feature branches, opening PRs. No permission pop-ups for day-to-day work.
+
+### The harness itself is protected
+
+Agents can't modify `.vibe/` or most of `.github/`. CI files under `.github/workflows/` are the one exception, so a fresh repo can set up its own automated checks.
+
+### `main` and `dev` on GitHub are protected
+
+Pushes that could move `main` or `dev` on the remote are denied outright. Merging, closing PRs or issues, and other remote changes always ask you first. Branch protection on GitHub is the backstop.
+
+The exact rules live in `hooks/lib/guard.sh` and are covered by `hooks/tests/guard_test.sh`.
+
+## Skills
+
+- **`/init`** — run it once after installing (rerun it after updating `.vibe/`). It creates `docs/`, writes `AGENTS.md` (workflow + your project's commands and layout), and sets up `.gitignore`. It never commits.
+- **`git`** — branches and PRs via `start-branch.sh`, `spawn-builder.sh`, `open-feature-pr.sh`.
+- **`dev-loop`, `backend`, `database`, `frontend`** — project-type workflows.
+- **`pr-summary`** — the 6-part PR body.
+- **`wiki`** — keeps `docs/wiki/` current.
+
+## Hooks
+
+Small scripts Vibe runs automatically (wired up in `hooks.toml`):
+
+- **`session-agent`** — on every model call, records which agent this session is running, so the guard knows which rules apply; forgotten again at session end.
+- **`pre-tool-guard`** — before every file write or shell command, checks it against the [Guardrails](#guardrails): allow, deny, or ask you. If the guard itself fails, the call is denied (strict mode).
+
+Test them with `bash hooks/tests/guard_test.sh`.
+
+## Agents
+
+- **`vibe` (default)** — the main agent you talk to: it plans and dispatches work.
+- **`vibe --agent builder "..."`** — a builder with full local access; it codes test-first, opens PRs, never merges.
+- **Read-only helpers** — `explore` (research), `reviewer` (checks PRs), `wiki` (keeps the memory current).
+
+## Memory
+
+`docs/wiki/` is the project's memory, so agents don't re-explore everything each session: a generated `repo-map.md` (structure map, correct by construction) plus curated topic pages with `path:line` citations. The `wiki` agent keeps it current; regenerate the map with `.vibe/skills/wiki/scripts/repo-map.sh`.
 
 ## Workflow
 
