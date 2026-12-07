@@ -120,9 +120,39 @@ _abs_path() {
 
 _has_dotdot() { [[ "$1" =~ (^|/)\.\.(/|$) ]]; }
 
+_touches_vibe() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.vibe(/|[[:space:]]|$) ]]; }
+
+# .github/workflows/ at the repository root: the one part of .github/ agents
+# may write, so CI can be authored in a fresh repo and the "passing CI" gate
+# can exist at all. Nested .github/ folders (pkg/.github/...) are not exempt.
+_is_ci_workflow_rel() { [[ "$(_lower "$1")" =~ ^\.github/workflows(/|$) ]]; }
+
+# A shell command whose only protected mention is .github/workflows/ (and that
+# does not mention .vibe/) may write there; other .vibe//.github/ writes stay
+# denied. Best effort like the rest of the shell matching.
+_ci_workflow_write() {
+    local l; l=$(_lower "$1")
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.github/workflows(/|[[:space:]]|$) ]] || return 1
+    ! _touches_vibe "$1"
+}
+
 # .vibe/ or .github/ as a path component, any case (macOS file systems are
 # case-insensitive, so .VIBE/ is the same folder).
 _touches_config() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.(vibe|github)(/|[[:space:]\"\']|$) ]]; }
+
+# True when the command can modify files: a redirect (>, >>) or a
+# file-mutating command. fd duplications (2>&1, &>) do not create files.
+# A bare mention of .vibe/ or .github/ (cd .vibe, echo "...", a commit
+# message) carries no write signal and is not a change.
+_config_write_signal() {
+    local lcmd
+    lcmd=$(_lower "$1")
+    lcmd="${lcmd//2>&1/}"; lcmd="${lcmd//1>&2/}"; lcmd="${lcmd//&>>/}"; lcmd="${lcmd//&>/}"
+    [[ "$lcmd" == *'>'* ]] && return 0
+    [[ "$lcmd" =~ (^|[^[:alnum:]_.-])(cp|mv|rm|rmdir|ln|touch|mkdir|tee|install|rsync|truncate|chmod|chown|chgrp|dd|sed|find|xargs|perl|python[0-9]*|node|ruby|php|bash|sh)([[:space:]]|$) ]] && return 0
+    [[ "$lcmd" =~ ${GIT}(checkout|restore|clean|stash)([[:space:]]|-) ]] && return 0
+    return 1
+}
 
 # ---------------------------------------------------------------- writes
 
@@ -168,8 +198,8 @@ _guard_builder_write() {
         _deny "the builder can only write inside the repository ($root)"; return 1
     fi
     rel="${abs#"$root"/}"
-    if _touches_config "$rel"; then
-        _deny "the builder cannot write to .vibe/ or .github/; ask a human"; return 1
+    if _touches_config "$rel" && ! _is_ci_workflow_rel "$rel"; then
+        _deny "the builder cannot write to .vibe/ or .github/ (except .github/workflows/ for CI); ask a human"; return 1
     fi
     _allow
 }
@@ -225,7 +255,7 @@ _guard_readonly_shell() {
         "^git${S}+worktree${S}+list(${S}|$)"
         "^git${S}+branch(${S}+(-a|-r|-v|-vv|--all|--remotes|--list|--show-current|--verbose))*${S}*$"
         "^(ls|cat|head|tail|wc|rg|grep|find)(${S}|$)"
-        "^gh${S}+(issue|pr)${S}+(view|list)(${S}|$)"
+        "^gh${S}+(issue|pr)${S}+(view|list|comment)(${S}|$)"
     )
     local pattern
     for pattern in "${allowed[@]}"; do
@@ -234,11 +264,13 @@ _guard_readonly_shell() {
     _deny "$who command not in the read-only allowlist (git status/log/diff/show/fetch/branch, git worktree list, ls, cat, head, tail, wc, rg, grep, find, gh issue|pr view|list)"
 }
 
-# The default agent's shell is the builder's: full local permissions, remote
-# operations (git push, gh pr merge, gh api merge/protection) ask for human
-# approval. This includes `vibe --agent builder "..."` and the init /
-# spawn-builder scripts — all local. Builders are still separate processes,
-# never agents_spawn children, so their session records itself as builder.
+# The default agent's shell is the builder's: full local permissions. Remote
+# rules: pushing feature branches and opening PRs is allowed (a human merges);
+# pushes that could move main/dev on the remote are denied; destructive gh
+# calls (merge/close/lock, mutating gh api) ask for human approval. This
+# includes `vibe --agent builder "..."` and the init / spawn-builder scripts —
+# all local. Builders are still separate processes, never agents_spawn children,
+# so their session records itself as builder.
 _guard_default_shell() { _guard_builder_shell "$1"; }
 
 _guard_planner_shell() { _guard_readonly_shell "$1" "planner"; }
@@ -248,6 +280,53 @@ _guard_explore_shell() { _guard_readonly_shell "$1" "Explore"; }
 
 # A call to one of the skills' scripts: .vibe/skills/<skill>/scripts/<name>.sh
 _SKILL_SCRIPT_RE="^((bash|sh)${S}+)?(\./)?\.vibe/skills/[a-z0-9_-]+/scripts/[a-z0-9_-]+\.sh(${S}|$)"
+
+# True when a git push could move main/dev on the remote or force-push:
+# a refspec whose destination is main/dev (main, origin main, HEAD:dev, :dev,
+# refs/heads/main, +refs/heads/dev, ...), a --force*/--all/--mirror flag, or a
+# bare "git push [remote]" while checked out on main/dev. Best effort like the
+# rest of the shell matching (git aliases, sh -c bypass it); branch protection
+# on main/dev is the real control.
+_push_hits_protected() {
+    local cmd="$1" tok t
+    local -a toks args=()
+    read -ra toks <<<"$cmd"
+    # find the push subcommand (skip git global options like -C <dir>)
+    local i=0 n=${#toks[@]} seen=0
+    while (( i < n )); do
+        if [[ "${toks[i]}" == "git" ]]; then
+            while (( i + 1 < n )); do
+                case "${toks[i+1]}" in
+                    -C|-c) i=$((i + 2)); continue ;;
+                    -*)    i=$((i + 1)); continue ;;
+                esac
+                break
+            done
+            if [[ "${toks[i+1]:-}" == "push" ]]; then
+                args=("${toks[@]:i+2}")
+                seen=1
+                break
+            fi
+        fi
+        i=$((i + 1))
+    done
+    (( seen )) || return 1
+    local nonopts=0
+    for t in "${args[@]}"; do
+        case "$t" in
+            --force*|--all|--mirror|-f|-[a-z]*f*) return 0 ;;  # --force*, -f, combined short flags like -uf
+        esac
+        if [[ "$t" =~ ^\+?(refs/heads/)?(main|dev)$ ]] || [[ "$t" =~ :\+?(refs/heads/)?(main|dev)$ ]]; then
+            return 0
+        fi
+        [[ "$t" == -* ]] || nonopts=$((nonopts + 1))
+    done
+    # bare "git push [remote]" pushes the current branch
+    if (( nonopts <= 1 )) && [[ "${GUARD_BRANCH:-}" =~ ${PROTECTED_BRANCH_RE} ]]; then
+        return 0
+    fi
+    return 1
+}
 
 _guard_builder_shell() {
     local cmd="$1" lcmd
@@ -275,27 +354,37 @@ _guard_builder_shell() {
         _allow; return 0
     fi
 
-    # .vibe/ and .github/ through the shell (cp, sed -i, mv, ...): anything that
-    # mentions them and is not read-only or a plain skill script is a write.
-    if (( ! is_script )) && _touches_config "$cmd"; then
-        _deny "cannot change .vibe/ or .github/; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh, otherwise ask a human"; return 1
+    # .vibe/ and .github/ through the shell (cp, sed -i, mv, echo > ...): deny
+    # only commands that both mention them and can write; a bare mention
+    # (cd .vibe, echo, a commit message) is allowed. Writing CI under
+    # .github/workflows/ is allowed so a fresh repo can get a passing-CI gate.
+    if (( ! is_script )) && _touches_config "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
+        _deny "cannot change .vibe/ or .github/ (except .github/workflows/ for CI) through the shell; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh or use write_file/edit, otherwise ask a human"; return 1
     fi
 
-    # Remote operations are not prohibited, but need human approval:
-    # local git (commit, merge, branch, even on main/dev) is fully allowed;
-    # anything that touches the remote or merges on the host asks first.
-    # Opening PRs (gh pr create) changes nothing until a human merges.
-    if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+api(${S}|$) && "$lcmd" =~ merge|protection|/rulesets ]]; then
-        _ask "gh api merge/protection call — remote change, human approval required"; return 2
+    # Remote operations. Local git (commit, merge, branch, even on main/dev
+    # locally) is fully allowed. Pushing feature branches and opening PRs is
+    # allowed — a human merges. Only pushes that could move main/dev on the
+    # remote are denied, and destructive host calls ask first.
+    if [[ "$cmd" =~ ${GIT}push(${S}|$) ]]; then
+        if _push_hits_protected "$cmd"; then
+            _deny "git push that could move main/dev on the remote (or a force push) is denied; open a PR and let a human merge"; return 1
+        fi
+        _allow; return 0
     fi
-    if [[ "$cmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+merge(${S}|$) ]]; then
-        _ask "gh pr merge — remote change, human approval required"; return 2
+    if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+api(${S}|$) ]]; then
+        if [[ "$lcmd" =~ (^|[[:space:]])-x${S}*(post|put|patch|delete)([[:space:]]|$) ]] \
+            || [[ "$lcmd" =~ --method(=|[[:space:]])(post|put|patch|delete)([[:space:]]|$) ]] \
+            || [[ "$lcmd" =~ merge|protection|rulesets ]]; then
+            _ask "gh api write/merge/protection call — remote change, human approval required"; return 2
+        fi
     fi
-    local rest="$cmd" tok
-    local -a toks
-    while [[ "$rest" =~ ${GIT}push(${S}[^\;\&\|$'\n']*)?(.*)$ ]]; do
-        _ask "git push — remote change, human approval required"; return 2
-    done
+    if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+(close|merge|lock)(${S}|$) ]]; then
+        _ask "gh pr close/merge/lock — remote change, human approval required"; return 2
+    fi
+    if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+issue${S}+close(${S}|$) ]]; then
+        _ask "gh issue close — remote change, human approval required"; return 2
+    fi
 
     _allow
 }

@@ -69,7 +69,22 @@ else
     echo '.worktrees/' >"$root/.gitignore"
 fi
 
-git -C "$root" worktree add "$wt" -b "$branch" origin/dev
+# Fresh-repo bootstrap: fall back instead of failing when origin/dev is not
+# on the remote yet.
+base="origin/dev"
+git -C "$root" fetch --quiet origin 2>/dev/null || true
+if ! git -C "$root" show-ref --quiet --verify refs/remotes/origin/dev; then
+    if git -C "$root" show-ref --quiet --verify refs/remotes/origin/main; then
+        base="origin/main"
+    elif git -C "$root" show-ref --quiet --verify refs/heads/main; then
+        base="main"
+    else
+        base="HEAD"
+    fi
+    echo "Warning: origin/dev not found (fresh repo?); cutting $branch from $base instead" >&2
+fi
+
+git -C "$root" worktree add "$wt" -b "$branch" "$base"
 
 if [[ ! -d "$wt/.vibe" && -d "$root/.vibe" ]]; then
     cp -r "$root/.vibe" "$wt/.vibe"

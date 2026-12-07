@@ -22,6 +22,16 @@ This repository follows **Git Flow** with two protected main branches.
 
 ## Workflow
 
+### Fresh repository bootstrap
+
+On a brand-new repo there is no `origin/dev` yet, so the scripts fall back instead of failing:
+
+- `start-branch.sh feat|fix` uses `origin/dev`, else `origin/main`, else local `main`, else the current HEAD (with a warning). `hotfix` prefers `origin/main`, then `origin/dev`.
+- `spawn-builder.sh` cuts the worktree branch the same way.
+- `open-feature-pr.sh` targets `dev` on the remote, else `main` if `dev` doesn't exist there yet.
+
+Create the issue first with `gh issue create --title "..." --body "..."` (no approval needed), then pass its number to `start-branch.sh`. Push `dev` to the remote once when convenient; until then PRs target `main`.
+
 ### Feature or fix branch
 
 ```bash
@@ -51,7 +61,7 @@ git commit -m "fix(db): connection pool leak"
 # PR targets main. Human merges, then opens main -> dev to back-merge.
 ```
 
-The builder cannot change files or commit while on `main` or `dev`; the guard hook denies it until `start-branch.sh` has run.
+Local work on `main`/`dev` is allowed (the guard only restricts the remote: pushes that could move them are denied); still, always run `start-branch.sh` first so work lands on a feature branch.
 
 ## Protected branches
 

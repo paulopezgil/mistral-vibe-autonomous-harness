@@ -9,7 +9,9 @@ usage() {
 Usage: start-branch.sh <feat|fix|hotfix> <issue> <slug>
 
 Creates <type>/<issue>-<slug> from origin/dev (feat, fix) or origin/main (hotfix)
-and switches to it. If docs/plans/<issue>-*.md exists and is not committed yet,
+and switches to it. On a fresh repo without origin/dev yet, it falls back to
+origin/main, then local main, then the current HEAD (with a warning).
+If docs/plans/<issue>-*.md exists and is not committed yet,
 it becomes the branch's first commit: docs(plan): <slug> (#<issue>).
 Other untracked files come along uncommitted.
 
@@ -32,8 +34,8 @@ fi
 type="$1" issue="$2" slug="$3"
 
 case "$type" in
-    feat|fix) base="origin/dev" ;;
-    hotfix)   base="origin/main" ;;
+    feat|fix) preferred="origin/dev";  alt="origin/main" ;;
+    hotfix)   preferred="origin/main"; alt="origin/dev" ;;
     *) echo "Error: type must be feat, fix or hotfix, got: $type" >&2; exit 1 ;;
 esac
 
@@ -59,11 +61,25 @@ if git show-ref --quiet --verify "refs/heads/$branch"; then
     exit 1
 fi
 
-git fetch --quiet origin
+git fetch --quiet origin 2>/dev/null || true
 
 if git show-ref --quiet --verify "refs/remotes/origin/$branch"; then
     echo "Error: branch $branch already exists on origin" >&2
     exit 1
+fi
+
+# Fresh-repo bootstrap: fall back instead of failing when the preferred base
+# is not on the remote yet.
+base="$preferred"
+if ! git show-ref --quiet --verify "refs/remotes/$preferred"; then
+    if git show-ref --quiet --verify "refs/remotes/$alt"; then
+        base="$alt"
+    elif git show-ref --quiet --verify "refs/heads/${alt#origin/}"; then
+        base="${alt#origin/}"
+    else
+        base="HEAD"
+    fi
+    echo "Warning: $preferred not found (fresh repo?); branching from $base instead" >&2
 fi
 
 git switch --quiet --no-track -c "$branch" "$base"
