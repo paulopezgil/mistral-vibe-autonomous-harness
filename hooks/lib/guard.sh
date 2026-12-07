@@ -120,6 +120,22 @@ _abs_path() {
 
 _has_dotdot() { [[ "$1" =~ (^|/)\.\.(/|$) ]]; }
 
+_touches_vibe() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.vibe(/|[[:space:]]|$) ]]; }
+
+# .github/workflows/ at the repository root: the one part of .github/ agents
+# may write, so CI can be authored in a fresh repo and the "passing CI" gate
+# can exist at all. Nested .github/ folders (pkg/.github/...) are not exempt.
+_is_ci_workflow_rel() { [[ "$(_lower "$1")" =~ ^\.github/workflows(/|$) ]]; }
+
+# A shell command whose only protected mention is .github/workflows/ (and that
+# does not mention .vibe/) may write there; other .vibe//.github/ writes stay
+# denied. Best effort like the rest of the shell matching.
+_ci_workflow_write() {
+    local l; l=$(_lower "$1")
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.github/workflows(/|[[:space:]]|$) ]] || return 1
+    ! _touches_vibe "$1"
+}
+
 # .vibe/ or .github/ as a path component, any case (macOS file systems are
 # case-insensitive, so .VIBE/ is the same folder).
 _touches_config() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.(vibe|github)(/|[[:space:]\"\']|$) ]]; }
@@ -182,8 +198,8 @@ _guard_builder_write() {
         _deny "the builder can only write inside the repository ($root)"; return 1
     fi
     rel="${abs#"$root"/}"
-    if _touches_config "$rel"; then
-        _deny "the builder cannot write to .vibe/ or .github/; ask a human"; return 1
+    if _touches_config "$rel" && ! _is_ci_workflow_rel "$rel"; then
+        _deny "the builder cannot write to .vibe/ or .github/ (except .github/workflows/ for CI); ask a human"; return 1
     fi
     _allow
 }
@@ -340,9 +356,10 @@ _guard_builder_shell() {
 
     # .vibe/ and .github/ through the shell (cp, sed -i, mv, echo > ...): deny
     # only commands that both mention them and can write; a bare mention
-    # (cd .vibe, echo, a commit message) is allowed.
-    if (( ! is_script )) && _touches_config "$cmd" && _config_write_signal "$cmd"; then
-        _deny "cannot change .vibe/ or .github/; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh, otherwise ask a human"; return 1
+    # (cd .vibe, echo, a commit message) is allowed. Writing CI under
+    # .github/workflows/ is allowed so a fresh repo can get a passing-CI gate.
+    if (( ! is_script )) && _touches_config "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
+        _deny "cannot change .vibe/ or .github/ (except .github/workflows/ for CI) through the shell; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh or use write_file/edit, otherwise ask a human"; return 1
     fi
 
     # Remote operations. Local git (commit, merge, branch, even on main/dev

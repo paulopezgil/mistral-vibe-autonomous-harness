@@ -62,6 +62,16 @@ fi
 
 if [[ "$branch" == hotfix/* ]]; then base="main"; else base="dev"; fi
 
+# Fresh-repo bootstrap: if the base branch is not on the remote yet, target
+# the other one instead of failing.
+if ! git ls-remote --exit-code --heads origin "$base" >/dev/null 2>&1; then
+    fallback="main"; [[ "$base" == "main" ]] && fallback="dev"
+    if git ls-remote --exit-code --heads origin "$fallback" >/dev/null 2>&1; then
+        echo "Warning: no '$base' on origin yet (fresh repo?); opening the PR into '$fallback' instead" >&2
+        base="$fallback"
+    fi
+fi
+
 shopt -s nullglob
 plans=(docs/plans/"${issue}"-*.md)
 shopt -u nullglob
