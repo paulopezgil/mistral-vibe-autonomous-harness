@@ -18,6 +18,15 @@ echo '.vibe/' >> .gitignore
 
 Then run `vibe` in the project root and trust the folder once. New empty project with no git repo yet? Run `.vibe/skills/init/scripts/new-project.sh` once to create `main` + `dev`.
 
+To update `.vibe/` to the latest template, re-clone over it and rerun `/init`:
+
+```bash
+rm -rf .vibe
+git clone --depth 1 -b dev https://github.com/paulopezgil/mistral-vibe-autonomous-harness .vibe
+rm -rf .vibe/.git
+# then in vibe: /init
+```
+
 ## What's inside
 
 - **`/init` command** — run it once after installing. It creates `docs/`, writes `AGENTS.md` (workflow + your project's commands and layout), and sets up `.gitignore`. Rerun it any time after updating `.vibe/`; it never commits.
@@ -43,12 +52,3 @@ Only humans merge PRs. The exact rules live in `hooks/lib/guard.sh` and are cove
 3. It starts a builder in its own worktree (`.worktrees/`, branch from `dev`) via `spawn-builder.sh`; the builder codes test-first and opens a PR.
 4. A reviewer agent double-checks the PR; if it fails, the builder fixes it (up to 2 tries), otherwise it comes back to you.
 5. **You merge** the PR. Releases to `main` are always merged by a human and tagged.
-
-## Update
-
-```bash
-rm -rf .vibe
-git clone --depth 1 -b dev https://github.com/paulopezgil/mistral-vibe-autonomous-harness .vibe
-rm -rf .vibe/.git
-# then in vibe: /init
-```
