@@ -3,7 +3,7 @@
 
 The default agent (plain `vibe`, no `--agent`) is the single user-facing agent and runs the whole loop — it orchestrates: plans, dispatches, reviews, escalates. The guard gives it full local permissions; only remote git operations (push, merge on the host) ask for human approval.
 
-**Flow:** GitHub issue → the default agent outlines the plan in `docs/plans/<issue>-<slug>.md` (spawning **Explore** subagents for `path:line` research and the **Wiki** subagent to sync `docs/wiki/`) → **a human approves the plan** → the default agent dispatches a **Builder as a separate process** via `.vibe/skills/git/scripts/spawn-builder.sh <feat|fix> <issue> <slug> "<brief>"` — a worktree under `.worktrees/` with the branch cut from `dev`, then `vibe --agent builder "..."` inside it (never an in-session `agents_spawn` child, which would inherit the parent's hook rules) → the Builder works test-first on `feat/<issue>-<slug>`, commits the plan first, and opens a PR into `dev` (6-bullet body per the `pr-summary` skill) → a fresh-context **Reviewer** subagent returns an adversarial pass/fail with `path:line` → on fail, findings go back to the Builder on the same branch (**max 2 retries**, then escalate to the human with the PR marked blocked) → **a human merges** in GitHub.
+**Flow:** GitHub issue → the default agent outlines the plan in `docs/plans/<issue>-<slug>.md` (spawning **Explore** subagents for `path:line` research and the **Wiki** subagent to sync `docs/wiki/`) → **a human approves the plan** → the default agent dispatches a **Builder as a separate process** via `.vibe/skills/git/scripts/spawn-builder.sh <feat|fix> <issue> <slug> "<brief>"` — a worktree under `.worktrees/` with the branch cut from `dev`, then `vibe --agent builder "..."` inside it (never an in-session `agents_spawn` child, which would inherit the parent's hook rules) → the Builder works test-first on `feat/<issue>-<slug>`, commits the plan first, and opens a PR into `dev` (6-bullet body per `git` skill's `references/pr-body.md`) → a fresh-context **Reviewer** subagent returns an adversarial pass/fail with `path:line` → on fail, findings go back to the Builder on the same branch (**max 2 retries**, then escalate to the human with the PR marked blocked) → **a human merges** in GitHub.
 
 **One issue = one branch = one plan.**
 - Plans: `docs/plans/<issue>-<slug>.md`. The Builder commits the plan first on its branch.
@@ -26,7 +26,7 @@ The default agent (plain `vibe`, no `--agent`) is the single user-facing agent a
 | Schema, migrations, queries | `database` |
 | UI components, state, accessibility | `frontend` |
 | Writing code or fixing bugs (test-first, debugging, proof of done) | `dev-loop` |
-| The 6-bullet PR body (what, why+issue, files, tests/evidence, risks, rollback) | `pr-summary` |
+| The 6-bullet PR body (what, why+issue, files, tests/evidence, risks, rollback) | `git` → `references/pr-body.md` |
 | Reading or maintaining the project wiki (`docs/wiki/`) | `wiki` |
 
 **Subagents** (spawned with `agents_spawn`, read-only unless noted): `explore` (research, answers with `path:line`), `reviewer` (adversarial PR review, fresh context per PR), `wiki` (keeps `docs/wiki/` current; writes only `docs/wiki/`).
