@@ -1,3 +1,4 @@
+<!-- Migrated from the pr-summary skill: [skill: 01a2509f-6517-75ff-9bc8-36b2392701d0] -->
 # PR body format
 
 Fixed 6-bullet structure for every PR opened into `dev` (or `main` for hotfixes):

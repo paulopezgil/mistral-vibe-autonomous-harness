@@ -16,6 +16,7 @@ This skill provides routing, reference files, and scripts for Git operations.
 | Spawn a Builder in its own worktree (branch from dev + `vibe --agent builder`) | `references/branching.md` | `scripts/spawn-builder.sh` |
 | Write good commits | `references/commits.md` | (none) |
 | Create a feature PR with evidence | `references/feature-pr.md` | `scripts/open-feature-pr.sh` |
+| Write the 6-bullet PR body | `references/pr-body.md` ([skill: 01a2509f-6517-75ff-9bc8-36b2392701d0]) | `scripts/open-feature-pr.sh --summary ...` |
 | Fix a production bug | `references/hotfix.md` | `scripts/start-branch.sh hotfix ...`, `scripts/open-feature-pr.sh` |
 | Release a version | `references/release.md` | (manual) |
 
@@ -23,7 +24,7 @@ This skill provides routing, reference files, and scripts for Git operations.
 
 1. **New branch?** Read `references/branching.md`, then run `scripts/start-branch.sh <feat|fix|hotfix> <issue> <slug>`.
 2. **Committing?** Read `references/commits.md` for Conventional Commit format and when to commit.
-3. **Opening a PR?** Read `references/feature-pr.md`, then run `scripts/open-feature-pr.sh --title ...`.
+3. **Opening a PR?** Read `references/feature-pr.md` and `references/pr-body.md` (the 6-bullet body), then run `scripts/open-feature-pr.sh --title ...` with `--summary` following the 6-bullet structure.
 4. **Hotfix?** Read `references/hotfix.md`; same flow with type `hotfix` (branches from `main`, PR into `main`).
 
 ## Scripts
