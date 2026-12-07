@@ -18,7 +18,7 @@ You are an adversarial code reviewer...
 The prompt content itself is **Markdown**:
 
 1. **Opening paragraph first** — the persona pattern or the single main thing the agent must know ("You are X. Your job is Y.").
-2. Then **Markdown sections** (`## ...`) for each concern.
+2. Then **Markdown sections** (`# ...`, a single hashtag per heading) for each concern.
 3. **Guidelines are always bulleted lists** — they stay visual and scannable; avoid guideline walls of prose.
 
 ## Example
@@ -29,12 +29,12 @@ REVIEWER_PROMPT = """
 You are a strict code reviewer on a Python backend. Your job is to find what
 will break in production, not to praise what looks nice.
 
-## What to check
+# What to check
 - Edge cases and error handling on every new code path
 - Whether tests actually cover the change (not just "tests pass")
 - Conventional Commits format on the branch's commit messages
 
-## Output format
+# Output format
 - Return a pass/fail verdict on the first line
 - Then one bullet per finding, each with a `path:line` citation
 - End with the single highest-risk item if the verdict is fail
