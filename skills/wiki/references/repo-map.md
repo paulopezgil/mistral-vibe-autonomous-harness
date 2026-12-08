@@ -1,12 +1,12 @@
 # Repository map (repo-map.md)
 
-`docs/wiki/repo-map.md` is a **deterministic** map of the repository: one block per source file listing its key symbols with line numbers, ranked by importance, truncated to a character budget. It answers "what exists and where" without reading implementations.
+`.vibe/knowledge/wiki/repo-map.md` is a **deterministic** map of the repository: one block per source file listing its key symbols with line numbers, ranked by importance, truncated to a character budget. It answers "what exists and where" without reading implementations.
 
 ## Generate / regenerate
 
 ```bash
 # from the project root, after branching and whenever source files change
-.vibe/skills/wiki/scripts/repo-map.sh                 # writes docs/wiki/repo-map.md
+.vibe/skills/wiki/scripts/repo-map.sh                 # writes .vibe/knowledge/wiki/repo-map.md
 .vibe/skills/wiki/scripts/repo-map.sh --output /tmp/map.md --max-chars 4000
 ```
 

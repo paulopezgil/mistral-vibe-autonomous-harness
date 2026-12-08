@@ -55,7 +55,7 @@ Adds POST /auth/refresh and token rotation.
 </details>
 
 ---
-Opened by an agent. Only humans merge.
+Opened by an agent. Into dev the main agent merges after human confirmation; other targets are human-only.
 ````
 
 What goes into `--evidence` is described in the dev-loop skill (`references/verification.md`).

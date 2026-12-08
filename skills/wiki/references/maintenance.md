@@ -4,14 +4,15 @@ The wiki rots unless someone owns it. The loop:
 
 ## 1. Research phase (before builders start)
 
-1. Explore subagents read the wiki first, verify claims against the code, and report **drift** in their digest: claims missing from the wiki, or wiki-says-X / code-says-Y with both `path:line`.
-2. The default agent consolidates the drift reports and spawns **one Wiki subagent** with the list.
-3. The Wiki subagent updates only the affected pages, refreshes their `Verified at` stamps, and updates `index.md` if pages were added or removed.
-4. The default agent bundles the wiki diff with the plan at the human approval gate. No builder starts before the gate.
+1. Explore subagents read the knowledge base first, verify claims against the code, and report **drift** in their answer: claims missing from the wiki, or wiki-says-X / code-says-Y with both `path:line`.
+2. The `explore-drift` post_agent hook captures each Explore answer's drift section into `.vibe/knowledge/wiki/.drift/` — capture is deterministic, it cannot be forgotten.
+3. The `wiki-drift-enforce` post_agent hook blocks the main agent's final answer while drift files are pending, until it spawns **one Wiki subagent** with the pending files (the `wiki-drift-cleanup` hook clears them after the run).
+4. The Wiki subagent updates only the affected pages, refreshes their `Verified at` stamps, and updates `index.md` if pages were added or removed.
+5. The default agent bundles the wiki diff with the plan at the human approval gate. No builder starts before the gate.
 
 ## 2. Per PR
 
-- The Builder updates the wiki pages for the source files it changed, in the same PR (docs-as-code: the PR review covers the wiki too).
+- The Builder lists the source files it changed (with `path:line`) in its report and PR body; the default agent hands them to the Wiki subagent as a PR diff summary, and the Wiki subagent updates the pages in the same PR (docs-as-code: the PR review covers the knowledge base too).
 - The Builder regenerates `repo-map.md` (`scripts/repo-map.sh`) when it added, removed or renamed source files.
 
 ## 3. Lint (each gate, or on a schedule)

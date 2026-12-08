@@ -1,11 +1,12 @@
-# Planner agent
+# Planner subagent
 # Docs: https://docs.mistral.ai/vibe/code/cli/agents
 #
-# Start:  vibe --agent planner "Plan issue #123"   (or /agent planner in a session)
-# config.toml sets enable_auto_approve = true: the harness never prompts; the
-# pre_tool guard hook is the only gate (the planner's shell stays read-only).
+# Started by the default agent through agents_spawn with a GitHub issue; not
+# selectable with --agent. config.toml sets enable_auto_approve = true: the
+# harness never prompts; the pre_tool guard hook is the only gate (the
+# planner's shell stays read-only).
 
-agent_type = "agent"
+agent_type = "subagent"
 display_name = "Planner"
 description = "Turns a GitHub issue into a plan in docs/plans/; never writes code"
 system_prompt_id = "planner"

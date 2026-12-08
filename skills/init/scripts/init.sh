@@ -33,8 +33,8 @@ fi
 changes=()
 warnings=()
 
-# --- docs/plans, docs/adr and docs/wiki
-for dir in docs/plans docs/adr docs/wiki; do
+# --- docs/plans, docs/adr and .vibe/knowledge/wiki
+for dir in docs/plans docs/adr .vibe/knowledge/wiki; do
     if [[ ! -e "$dir/.gitkeep" ]]; then
         mkdir -p "$dir"
         : >"$dir/.gitkeep"

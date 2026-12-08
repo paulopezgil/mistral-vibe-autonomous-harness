@@ -28,3 +28,31 @@ description = "Planner/builder/explore path and shell-command guard (early warni
 match = "re:bash|process_start|write_file|edit|search_replace"
 command = ".vibe/hooks/pre-tool-guard.sh"
 strict = true
+
+# Explore -> Wiki coupling. post_agent payloads carry agent_name and
+# response_text directly, so these hooks need no session lookup.
+# 1. explore-drift: capture an Explore answer's "wiki drift" section into
+#    .vibe/knowledge/wiki/.drift/ (deterministic; cannot be forgotten).
+# 2. wiki-drift-enforce: while drift is pending, deny the main agent's final
+#    answer until it spawns the wiki subagent with the drift files.
+# 3. wiki-drift-cleanup: after a wiki run, clear the consumed drift files.
+[[hooks]]
+name = "explore-drift"
+type = "post_agent"
+match = "explore"
+description = "Capture Explore's wiki-drift section into .vibe/knowledge/wiki/.drift/"
+command = ".vibe/hooks/explore-drift.sh"
+
+[[hooks]]
+name = "wiki-drift-enforce"
+type = "post_agent"
+match = "main"
+description = "Block the main agent's final answer while wiki drift is pending, until it spawns the wiki subagent"
+command = ".vibe/hooks/wiki-drift-enforce.sh"
+
+[[hooks]]
+name = "wiki-drift-cleanup"
+type = "post_agent"
+match = "wiki"
+description = "Clear consumed drift files after a wiki subagent run"
+command = ".vibe/hooks/wiki-drift-cleanup.sh"

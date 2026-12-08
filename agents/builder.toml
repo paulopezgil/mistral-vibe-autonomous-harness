@@ -14,9 +14,9 @@ system_prompt_id = "builder"
 # dev-loop: test-first, debugging, verification (how the builder works).
 # git: branches, commits, PRs. backend/database/frontend: practices and checks
 # (check-openapi.sh, lint-migrations.sh).
-# pr-summary: the 6-bullet PR body. wiki: update the docs/wiki/ pages for files
-# you changed, and regenerate docs/wiki/repo-map.md when you add, remove or
-# rename source files.
+# pr-summary: the 6-bullet PR body. wiki: regenerate .vibe/knowledge/wiki/repo-map.md
+# when you add, remove or rename source files; the Wiki subagent updates the
+# prose pages (the builder cannot write .vibe/).
 enabled_skills = ["dev-loop", "git", "backend", "database", "frontend", "pr-summary", "wiki"]
 
 # All tools stay enabled. Restrictions are enforced outside this file:

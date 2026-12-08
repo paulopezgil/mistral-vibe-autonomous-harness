@@ -100,7 +100,7 @@ body=$(
     fi
     echo
     echo "---"
-    echo "Opened by an agent. Only humans merge."
+    echo "Opened by an agent. Into dev the main agent merges after human confirmation; other targets are human-only."
 )
 
 git push -u origin "$branch"
