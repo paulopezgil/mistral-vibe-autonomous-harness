@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Generate docs/wiki/repo-map.md: a deterministic, token-budgeted map of the
-# repository (one block per source file with its key symbols and line numbers).
+# Generate .vibe/knowledge/wiki/repo-map.md: a deterministic, token-budgeted map of
+# the repository (one block per source file with its key symbols and line numbers).
 #
 #   .vibe/skills/wiki/scripts/repo-map.sh [--output PATH] [--max-chars N]
 #
@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-output="docs/wiki/repo-map.md"
+output=".vibe/knowledge/wiki/repo-map.md"
 max_chars=8000
 while [[ $# -gt 0 ]]; do
     case "$1" in

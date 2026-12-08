@@ -51,18 +51,18 @@ What they enforce, at a high level:
 * `database` — schema and queries: forward-only zero-downtime migrations (expand then contract, `CONCURRENTLY` indexes, rollback note each, linted with `scripts/lint-migrations.sh`), parameterized queries with no N+1, Postgres RLS and constraints.
 * `frontend` — UI work: small composable components with colocated tests, props over global state, no business logic in views, semantic HTML first, keyboard navigation and WCAG AA contrast.
 * `llm` — the house prompt format (`references/prompt-format.md`): prompts in version-controlled files, opening paragraph, `#` sections, bulleted guidelines.
-* `wiki` — keeps `docs/wiki/` current.
+* `wiki` — keeps `.vibe/knowledge/wiki/` current.
 
 ### Agents
 
 - **`vibe` (default)** — the main agent you talk to: it plans and dispatches work.
 - **`vibe --agent builder "..."`** — a builder with full local access; it codes test-first, opens PRs, never merges.
-- **Read-only helpers** — `explore` (research), `reviewer` (checks PRs), `wiki` (keeps the memory current).
+- **Subagents only** (not selectable with `--agent`) — `planner` (turns an issue into a plan), `explore` (research), `reviewer` (checks PRs), `wiki` (keeps the memory current). `builder` is the only helper that is also a main agent, because the harness dispatches it as an isolated process in its own worktree.
 
 ### Memory
 
-- **`docs/wiki/`** — the project's memory, so agents don't re-explore everything each session: a generated `repo-map.md` (structure map, correct by construction) plus curated topic pages with `path:line` citations.
-- Regenerate the map with `.vibe/skills/wiki/scripts/repo-map.sh`; the `wiki` agent keeps the pages current.
+- **`.vibe/knowledge/wiki/`** — the project's memory, so agents don't re-explore everything each session: a generated `repo-map.md` (structure map, correct by construction) plus curated topic pages with `path:line` citations. `.vibe/knowledge/` is the one part of `.vibe/` every agent may write.
+- Regenerate the map with `.vibe/skills/wiki/scripts/repo-map.sh`; the `wiki` subagent keeps the pages current, fed by Explore drift captured through hooks.
 
 ## Suggested Workflow
 

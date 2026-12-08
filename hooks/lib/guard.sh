@@ -127,6 +127,21 @@ _touches_vibe() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.vibe(/|[[:space:]]|
 # can exist at all. Nested .github/ folders (pkg/.github/...) are not exempt.
 _is_ci_workflow_rel() { [[ "$(_lower "$1")" =~ ^\.github/workflows(/|$) ]]; }
 
+# .vibe/knowledge/ is the one OPEN subtree of .vibe/: every agent may read and
+# write the project knowledge base there (wiki pages today, other knowledge
+# types later). The rest of .vibe/ (agents, prompts, skills, hooks, config)
+# stays sealed for everyone.
+_is_knowledge_rel() { [[ "$(_lower "$1")" =~ ^\.vibe/knowledge(/|$) ]]; }
+
+# True when a command string mentions no protected config after its
+# .vibe/knowledge mentions are removed, i.e. it only touches the open subtree.
+_only_knowledge_touches() {
+    local l
+    l=$(_lower "$1")
+    l="${l//.vibe\/knowledge/}"
+    ! _touches_config "$l"
+}
+
 # A shell command whose only protected mention is .github/workflows/ (and that
 # does not mention .vibe/) may write there; other .vibe//.github/ writes stay
 # denied. Best effort like the rest of the shell matching.
@@ -165,10 +180,11 @@ _guard_wiki_write() {
     [[ -n "$path" ]] || { _deny "no file path in tool input"; return 1; }
     _has_dotdot "$path" && { _deny "write paths must not contain '..'"; return 1; }
     abs=$(_abs_path "$path"); root=$(_root)
-    if [[ "$abs" == "$root/docs/wiki/"* ]]; then
+    # The knowledge base in .vibe/knowledge/ is open to every agent.
+    if [[ "$abs" == "$root/.vibe/knowledge/"* ]]; then
         _allow; return 0
     fi
-    _deny "the wiki agent can only write under docs/wiki/"
+    _deny "the wiki agent can only write under .vibe/knowledge/"
 }
 
 _guard_planner_write() {
@@ -179,7 +195,10 @@ _guard_planner_write() {
     if [[ "$abs" == "$root/docs/plans/"* || "$abs" == "$root/docs/adr/"* ]]; then
         _allow; return 0
     fi
-    _deny "the planner can only write under docs/plans/ and docs/adr/"
+    if [[ "$abs" == "$root/.vibe/knowledge/"* ]]; then
+        _allow; return 0
+    fi
+    _deny "the planner can only write under docs/plans/, docs/adr/ and .vibe/knowledge/"
 }
 
 # The default agent (plain `vibe`) is the single user-facing agent. Like the
@@ -198,8 +217,8 @@ _guard_builder_write() {
         _deny "the builder can only write inside the repository ($root)"; return 1
     fi
     rel="${abs#"$root"/}"
-    if _touches_config "$rel" && ! _is_ci_workflow_rel "$rel"; then
-        _deny "the builder cannot write to .vibe/ or .github/ (except .github/workflows/ for CI); ask a human"; return 1
+    if _touches_config "$rel" && ! _is_ci_workflow_rel "$rel" && ! _is_knowledge_rel "$rel"; then
+        _deny "the builder cannot write to .vibe/ or .github/ (except .vibe/knowledge/ and .github/workflows/ for CI); ask a human"; return 1
     fi
     _allow
 }
@@ -358,8 +377,8 @@ _guard_builder_shell() {
     # only commands that both mention them and can write; a bare mention
     # (cd .vibe, echo, a commit message) is allowed. Writing CI under
     # .github/workflows/ is allowed so a fresh repo can get a passing-CI gate.
-    if (( ! is_script )) && _touches_config "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
-        _deny "cannot change .vibe/ or .github/ (except .github/workflows/ for CI) through the shell; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh or use write_file/edit, otherwise ask a human"; return 1
+    if (( ! is_script )) && ! _only_knowledge_touches "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
+        _deny "cannot change .vibe/ or .github/ (except .vibe/knowledge/ and .github/workflows/ for CI) through the shell; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh or use write_file/edit, otherwise ask a human"; return 1
     fi
 
     # Remote operations. Local git (commit, merge, branch, even on main/dev

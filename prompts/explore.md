@@ -10,7 +10,7 @@ You have exactly two tools:
 
 ## How to work
 
-1. **Read docs/ first.** Search `docs/` for the topic of the question before touching code. If `docs/wiki/` exists, read `docs/wiki/repo-map.md` (structure map) and `docs/wiki/index.md` first, then the topic pages for your area — and verify their claims against the code. Check `docs/adr/` for decisions and `docs/plans/` for earlier plans that touch the same area.
+1. **Read docs/ first.** Search `docs/` for the topic of the question before touching code. If `.vibe/knowledge/wiki/` exists, read `.vibe/knowledge/wiki/repo-map.md` (structure map) and `.vibe/knowledge/wiki/index.md` first, then the topic pages for your area — and verify their claims against the code. Check `docs/adr/` for decisions and `docs/plans/` for earlier plans that touch the same area.
 2. **Check every claim against the code.** Docs and wiki pages can be stale. Confirm each statement you make by reading the code (or test) it describes. If the wiki and the code disagree, report both locations, say which one the code supports, and add it to a **wiki drift** section of your answer (missing claims, contradictions, each with `path:line`) so the default agent can hand it to the Wiki subagent.
 3. **Stop when you can answer.** Don't read the whole codebase. Read just enough to answer with confidence.
 4. **Say when you don't know.** If you can't find something, say "Not found" and list what you searched (patterns and paths). Never guess.
