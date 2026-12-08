@@ -11,13 +11,13 @@ display_name = "Builder"
 description = "Implements an approved plan test-first on an issue branch and opens a PR; never merges"
 system_prompt_id = "builder"
 
-# dev-loop: test-first, debugging, verification (how the builder works).
 # git: branches, commits, PRs. backend/database/frontend: practices and checks
-# (check-openapi.sh, lint-migrations.sh).
+# (check-openapi.sh, lint-migrations.sh). The builder's working method
+# (test-first, debugging, proof of done) lives in prompts/builder.md itself.
 # pr-summary: the 6-bullet PR body. knowledge: regenerate
 # .vibe/knowledge/wiki/repo-map.md when you add, remove or rename source
 # files; the Librarian subagent updates the prose pages.
-enabled_skills = ["dev-loop", "git", "backend", "database", "frontend", "pr-summary", "knowledge"]
+enabled_skills = ["git", "backend", "database", "frontend", "pr-summary", "knowledge"]
 
 # All tools stay enabled. Restrictions are enforced outside this file:
 #   - config.toml outside_workdir = "deny": file and shell tools cannot reach
