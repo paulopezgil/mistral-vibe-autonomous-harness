@@ -26,10 +26,9 @@ S='[[:space:]]'
 # "git", optionally with -C <dir> / -c <k=v> options, then whitespace
 GIT="(^|[^[:alnum:]_.-])git(${S}+-[Cc]${S}*[^[:space:]]+)*${S}+"
 # The main agent (role "default") owns this branch on the remote via PR merges
-# only: it may run gh pr merge --base <branch> (each merge still asks the
-# human via "ask"). Direct pushes to it are denied for every role — every
-# change to it must arrive as a PR. Override per project, e.g.
-# GUARD_AGENT_OWNED_BRANCH=develop.
+# only: it may run gh pr merge <n> (each merge still asks the human via "ask").
+# Direct pushes to it are denied for every role — every change to it must
+# arrive as a PR. Override per project, e.g. GUARD_AGENT_OWNED_BRANCH=develop.
 GUARD_AGENT_OWNED_BRANCH="${GUARD_AGENT_OWNED_BRANCH:-dev}"
 # Branches no agent may ever move on the remote (direct push or PR merge), not
 # even the main agent. Override per project, e.g.
@@ -301,8 +300,8 @@ _guard_readonly_shell() {
 # The default agent's shell is the builder's: full local permissions. Remote
 # rules: pushing feature branches and opening PRs to any base is allowed; the
 # main agent additionally owns GUARD_AGENT_OWNED_BRANCH (default dev) on the
-# remote via PR merges only — gh pr merge --base dev with an explicit --base,
-# and each merge asks the human. Direct pushes to dev, pushes that could move
+# remote via PR merges only — each gh pr merge asks the human to confirm the
+# PR targets dev. Direct pushes to dev, pushes that could move
 # a protected branch, remote branch deletions, and force-pushes are denied;
 # destructive gh calls (pr close/lock, mutating gh api) ask for human approval. This includes
 # `vibe --agent builder "..."` and the init / spawn-builder scripts —
@@ -361,8 +360,8 @@ _push_deleted_branches() {
 
 # True when a git push could move a protected branch or the agent-owned branch
 # on the remote, delete a remote branch, or force-push. No role may push those:
-# the agent-owned branch is reachable only via gh pr merge --base. Feature
-# branches are freely pushable by builder and default. Best effort like the
+# the agent-owned branch is reachable only via a PR merge. Feature branches are
+# freely pushable by builder and default. Best effort like the
 # rest of the shell matching (git aliases, sh -c bypass it); branch protection
 # on the protected branches is the real control.
 _push_hits_protected() {
@@ -450,8 +449,8 @@ _guard_builder_shell() {
     # Remote operations. Local git (commit, merge, branch, even on protected
     # branches locally) is fully allowed. Pushing feature branches and opening
     # PRs to any base is allowed. Pushes that could move a protected branch or
-    # the agent-owned branch (dev — reachable only via gh pr merge --base dev),
-    # delete a remote branch, or force-push are denied for every role.
+    # the agent-owned branch (dev — reachable only via a PR merge), delete a
+    # remote branch, or force-push are denied for every role.
     if [[ "$cmd" =~ ${GIT}push(${S}|$) ]]; then
         # Deleting remote branches: never protected/agent-owned ones; deleting
         # merged sub-branches of the agent-owned branch is a main-agent-only
@@ -484,22 +483,27 @@ _guard_builder_shell() {
         fi
     fi
     if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+merge(${S}|$) ]]; then
-        # Agent merges are allowed only into the agent-owned branch, only by
-        # the main agent, and only with an explicit --base; each one still
-        # asks the human. Merging into any other branch (or with no --base)
-        # is denied for agents.
-        local base="" j t
-        local -a merge_toks
-        read -ra merge_toks <<<"$cmd"
-        for (( j=0; j<${#merge_toks[@]}; j++ )); do
-            t="${merge_toks[j]}"
-            if [[ "$t" == "--base" && $((j+1)) -lt ${#merge_toks[@]} ]]; then base="${merge_toks[j+1]}"; fi
-            [[ "$t" == --base=* ]] && base="${t#--base=}"
-        done
-        if [[ "$role" == "default" && "$base" == "$GUARD_AGENT_OWNED_BRANCH" ]]; then
-            _ask "gh pr merge --base $GUARD_AGENT_OWNED_BRANCH (agent-owned branch) — human approval required; show the human a short bulleted PR summary first"; return 2
+        # gh pr merge has no --base flag: a PR's base is fixed when the PR is
+        # created (gh pr create --base <branch>), so the guard cannot read the
+        # merge target from the command line. It gates the merge instead: only
+        # the main agent may merge, every merge asks the human, and the paths
+        # that would merge unattended or bypass protection are denied.
+        if [[ "$lcmd" =~ (^|[[:space:]])(--help|-h)([[:space:]]|$) ]]; then
+            _allow; return 0
         fi
-        _deny "agents may merge only into $GUARD_AGENT_OWNED_BRANCH, only the main agent, with an explicit --base $GUARD_AGENT_OWNED_BRANCH (got '${base:-none}')"; return 1
+        if [[ "$lcmd" =~ (^|[[:space:]])(--admin|--auto)(=|[[:space:]]|$) ]]; then
+            _deny "agents may not merge with --admin or --auto: one bypasses branch protection, the other merges later with nobody watching"; return 1
+        fi
+        if [[ "$lcmd" =~ (^|[[:space:]])--base(=|[[:space:]]|$) ]]; then
+            _deny "gh pr merge has no --base flag (a PR's base is fixed at creation); merge with 'gh pr merge <n> --squash' and check the PR targets $GUARD_AGENT_OWNED_BRANCH"; return 1
+        fi
+        if [[ "$role" == "default" ]]; then
+            _ask "gh pr merge — human approval required; confirm the PR targets $GUARD_AGENT_OWNED_BRANCH (not a protected branch) and show the human a short bulleted PR summary first"; return 2
+        fi
+        _deny "only the main agent may merge PRs, and only PRs that target $GUARD_AGENT_OWNED_BRANCH; builders never merge"; return 1
+    fi
+    if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+edit([[:space:]]|$) && "$lcmd" =~ (^|[[:space:]])--base(=|[[:space:]]|$) ]]; then
+        _deny "agents may not retarget a PR's base branch; open the PR against the branch it belongs to ($GUARD_AGENT_OWNED_BRANCH)"; return 1
     fi
     if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+(close|lock)(${S}|$) ]]; then
         _ask "gh pr close/lock — remote change, human approval required"; return 2
