@@ -29,13 +29,13 @@ match = "re:bash|process_start|write_file|edit|search_replace"
 command = ".vibe/hooks/pre-tool-guard.sh"
 strict = true
 
-# Explore -> Wiki coupling. post_agent payloads carry agent_name and
+# Explore -> Librarian coupling. post_agent payloads carry agent_name and
 # response_text directly, so these hooks need no session lookup.
 # 1. explore-drift: capture an Explore answer's "wiki drift" section into
 #    .vibe/knowledge/wiki/.drift/ (deterministic; cannot be forgotten).
-# 2. wiki-drift-enforce: while drift is pending, deny the main agent's final
-#    answer until it spawns the wiki subagent with the drift files.
-# 3. wiki-drift-cleanup: after a wiki run, clear the consumed drift files.
+# 2. librarian-drift-enforce: while drift is pending, deny the main agent's final
+#    answer until it spawns the librarian subagent with the drift files.
+# 3. librarian-drift-cleanup: after a librarian run, clear the consumed drift files.
 [[hooks]]
 name = "explore-drift"
 type = "post_agent"
@@ -44,15 +44,15 @@ description = "Capture Explore's wiki-drift section into .vibe/knowledge/wiki/.d
 command = ".vibe/hooks/explore-drift.sh"
 
 [[hooks]]
-name = "wiki-drift-enforce"
+name = "librarian-drift-enforce"
 type = "post_agent"
 match = "main"
-description = "Block the main agent's final answer while wiki drift is pending, until it spawns the wiki subagent"
-command = ".vibe/hooks/wiki-drift-enforce.sh"
+description = "Block the main agent's final answer while librarian drift is pending, until it spawns the librarian subagent"
+command = ".vibe/hooks/librarian-drift-enforce.sh"
 
 [[hooks]]
-name = "wiki-drift-cleanup"
+name = "librarian-drift-cleanup"
 type = "post_agent"
-match = "wiki"
-description = "Clear consumed drift files after a wiki subagent run"
-command = ".vibe/hooks/wiki-drift-cleanup.sh"
+match = "librarian"
+description = "Clear consumed drift files after a librarian subagent run"
+command = ".vibe/hooks/librarian-drift-cleanup.sh"

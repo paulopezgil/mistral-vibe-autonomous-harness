@@ -27,6 +27,8 @@ The default agent (plain `vibe`, no `--agent`) is the single user-facing agent a
 | UI components, state, accessibility | `frontend` |
 | Writing code or fixing bugs (test-first, debugging, proof of done) | `dev-loop` |
 | The 6-bullet PR body (what, why+issue, files, tests/evidence, risks, rollback) | `git` → `references/pr-body.md` |
-| Reading or maintaining the project knowledge base (`.vibe/knowledge/wiki/`) | `wiki` |
+| Reading the wiki or recording/reading decisions (`.vibe/knowledge/`) | `knowledge` |
 
-**Subagents** (spawned with `agents_spawn`, read-only unless noted): `planner` (turns an issue into a plan in `docs/plans/`), `explore` (research, answers with `path:line`), `reviewer` (adversarial PR review, fresh context per PR), `wiki` (keeps `.vibe/knowledge/wiki/` current). Only `builder` is also a human-selectable agent (`vibe --agent builder`); the rest are subagents, not selectable with `--agent`.
+**Subagents** (spawned with `agents_spawn`, read-only unless noted): `planner` (turns an issue into a plan in `docs/plans/`), `explore` (research, answers with `path:line`), `reviewer` (adversarial PR review, fresh context per PR), `librarian` (keeps `.vibe/knowledge/wiki/` current). Only `builder` is also a human-selectable agent (`vibe --agent builder`); the rest are subagents, not selectable with `--agent`.
+
+**Decisions:** when you (the human) make a decision with the main agent, the main agent records it in `.vibe/knowledge/decisions/` per the `knowledge` skill's `references/decisions.md`. All agents read decisions before proposing approaches.

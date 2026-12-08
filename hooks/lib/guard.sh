@@ -16,7 +16,7 @@
 # Agents with rules in this file. "default" is the plain `vibe` session: the
 # single user-facing agent, limited to docs/ writes, read-only commands, gh
 # issue/PR comments, and spawning Builders as separate processes.
-GUARD_RESTRICTED_AGENTS=(default planner builder reviewer explore wiki)
+GUARD_RESTRICTED_AGENTS=(default planner builder reviewer explore librarian)
 # Agents the guard lets through unchanged. None by default; edit this list to
 # allow your own agents. Any agent not listed here or above is denied the
 # guarded tools.
@@ -94,7 +94,7 @@ guard_decide() {
     esac
 
     case "$role" in
-        default|planner|builder|reviewer|explore|wiki) ;;
+        default|planner|builder|reviewer|explore|librarian) ;;
         unrestricted) _allow; return 0 ;;
         unknown:)
             _deny "no agent recorded for this session (the pre_llm hook did not run); check .vibe/hooks.toml"; return 1 ;;
@@ -137,7 +137,7 @@ _touches_vibe() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.vibe(/|[[:space:]]|
 _is_ci_workflow_rel() { [[ "$(_lower "$1")" =~ ^\.github/workflows(/|$) ]]; }
 
 # .vibe/knowledge/ is the one OPEN subtree of .vibe/: every agent may read and
-# write the project knowledge base there (wiki pages today, other knowledge
+# write the project knowledge base there (librarian pages today, other knowledge
 # types later). The rest of .vibe/ (agents, prompts, skills, hooks, config)
 # stays sealed for everyone.
 _is_knowledge_rel() { [[ "$(_lower "$1")" =~ ^\.vibe/knowledge(/|$) ]]; }
@@ -184,7 +184,7 @@ _guard_explore_write() { _deny "Explore is read-only"; }
 
 _guard_reviewer_write() { _deny "the reviewer is read-only"; }
 
-_guard_wiki_write() {
+_guard_librarian_write() {
     local path="$1" abs root
     [[ -n "$path" ]] || { _deny "no file path in tool input"; return 1; }
     _has_dotdot "$path" && { _deny "write paths must not contain '..'"; return 1; }
@@ -193,7 +193,7 @@ _guard_wiki_write() {
     if [[ "$abs" == "$root/.vibe/knowledge/"* ]]; then
         _allow; return 0
     fi
-    _deny "the wiki agent can only write under .vibe/knowledge/"
+    _deny "the librarian agent can only write under .vibe/knowledge/"
 }
 
 _guard_planner_write() {
@@ -237,7 +237,7 @@ _guard_builder_write() {
 _has_shell_syntax() { [[ "$1" == *[\|\&\;\<\>\`$'\n']* || "$1" == *'$('* ]]; }
 
 # One plain, read-only command. Used by the default agent, planner, reviewer,
-# wiki, Explore, and the builder while it is on main or dev.
+# librarian, Explore, and the builder while it is on main or dev.
 _guard_readonly_shell() {
     local cmd="$1" who="$2"
 
@@ -306,7 +306,7 @@ _guard_default_shell() { _guard_builder_shell "$1" "default"; }
 
 _guard_planner_shell() { _guard_readonly_shell "$1" "planner"; }
 _guard_reviewer_shell() { _guard_readonly_shell "$1" "reviewer"; }
-_guard_wiki_shell() { _guard_readonly_shell "$1" "wiki"; }
+_guard_librarian_shell() { _guard_readonly_shell "$1" "librarian"; }
 _guard_explore_shell() { _guard_readonly_shell "$1" "Explore"; }
 
 # A call to one of the skills' scripts: .vibe/skills/<skill>/scripts/<name>.sh
