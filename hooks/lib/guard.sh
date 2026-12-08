@@ -315,6 +315,44 @@ _SKILL_SCRIPT_RE="^((bash|sh)${S}+)?(\./)?\.vibe/skills/[a-z0-9_-]+/scripts/[a-z
 _branch_protected() { [[ "$1" =~ ${GUARD_PROTECTED_BRANCHES} ]]; }
 _branch_agent_owned() { [[ "$1" == "$GUARD_AGENT_OWNED_BRANCH" ]]; }
 
+# Prints the remote branch names a git push would delete (--delete <b> / -D <b>
+# or :<b> refspecs), one per line; prints nothing when the push deletes nothing.
+_push_deleted_branches() {
+    local cmd="$1" tok t b prev_del=0
+    local -a toks args=()
+    read -ra toks <<<"$cmd"
+    local i=0 n=${#toks[@]} seen=0
+    while (( i < n )); do
+        if [[ "${toks[i]}" == "git" ]]; then
+            while (( i + 1 < n )); do
+                case "${toks[i+1]}" in
+                    -C|-c) i=$((i + 2)); continue ;;
+                    -*)    i=$((i + 1)); continue ;;
+                esac
+                break
+            done
+            if [[ "${toks[i+1]:-}" == "push" ]]; then
+                args=("${toks[@]:i+2}")
+                seen=1
+                break
+            fi
+        fi
+        i=$((i + 1))
+    done
+    (( seen )) || return 0
+    for t in "${args[@]}"; do
+        if [[ "$t" == "--delete" || "$t" == "-D" ]]; then prev_del=1; continue; fi
+        if [[ "$t" == :* ]]; then
+            b="${t#:}"; b="${b#+}"
+            [[ "$b" == refs/heads/* ]] && b="${b#refs/heads/}"
+            echo "$b"; prev_del=0; continue
+        fi
+        if [[ $prev_del == 1 && "$t" != -* ]]; then echo "$t"; continue; fi
+        prev_del=0
+    done
+    return 0
+}
+
 # True when a git push could move a protected branch or the agent-owned branch
 # on the remote, delete a remote branch, or force-push. No role may push those:
 # the agent-owned branch is reachable only via gh pr merge --base. Feature
@@ -408,6 +446,24 @@ _guard_builder_shell() {
     # the agent-owned branch (dev — reachable only via gh pr merge --base dev),
     # delete a remote branch, or force-push are denied for every role.
     if [[ "$cmd" =~ ${GIT}push(${S}|$) ]]; then
+        # Deleting remote branches: never protected/agent-owned ones; deleting
+        # merged sub-branches of the agent-owned branch is a main-agent-only
+        # capability and always asks the human first (never automatic).
+        local -a dels
+        mapfile -t dels < <(_push_deleted_branches "$cmd")
+        if ((${#dels[@]} > 0)); then
+            local d bad=0
+            for d in "${dels[@]}"; do
+                if _branch_protected "$d" || _branch_agent_owned "$d"; then bad=1; fi
+            done
+            if (( bad )); then
+                _deny "deleting a protected or agent-owned remote branch (${GUARD_AGENT_OWNED_BRANCH}) is denied"; return 1
+            fi
+            if [[ "$role" == "default" ]]; then
+                _ask "delete remote branch(es) ${dels[*]} — only merged sub-branches of ${GUARD_AGENT_OWNED_BRANCH}; human approval required"; return 2
+            fi
+            _deny "only the main agent may delete remote sub-branches, and only with human approval"; return 1
+        fi
         if _push_hits_protected "$cmd"; then
             _deny "git push that could move a protected branch or ${GUARD_AGENT_OWNED_BRANCH}, delete a remote branch, or force-push is denied; push feature branches and open PRs instead"; return 1
         fi
