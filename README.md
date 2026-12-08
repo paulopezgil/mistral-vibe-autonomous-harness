@@ -40,7 +40,7 @@ What they enforce, at a high level:
 
 - **Anything local is allowed** — commits, branches, tests, pushing feature branches, opening PRs. No permission pop-ups for day-to-day work.
 - **The harness itself is protected** — agents can't modify `.vibe/` or most of `.github/` (CI files under `.github/workflows/` are excepted, so a fresh repo can set up its own checks).
-- **`dev` is owned by the main agent on the remote** — it may push `dev` and run `gh pr merge <n> --base dev`, but the guard turns every merge into an approval prompt for you (the agent shows you a short bulleted PR summary first). Pushes that could move `main` or release branches (`prod`, `staging`, `uat`, ... — configurable via `GUARD_PROTECTED_BRANCHES`), delete remote branches, or force-push are denied for everyone; agents may open PRs to any branch but only ever merge into `dev`. Branch protection on GitHub is the backstop: allow the agent on `dev`, require humans elsewhere.
+- **`dev` is owned by the main agent on the remote, via PRs only** — it may run `gh pr merge <n> --base dev`, but the guard turns every merge into an approval prompt for you (the agent shows you a short bulleted PR summary first). Direct pushes to `dev`, pushes that could move `main` or release branches (`prod`, `staging`, `uat`, ... — configurable via `GUARD_PROTECTED_BRANCHES`), remote branch deletions, and force-pushes are denied for everyone; agents may open PRs to any branch but only ever merge into `dev`. Branch protection on GitHub is the backstop: require a pull request before merging on `dev` (so direct pushes are rejected there too), and require humans on every other branch.
 
 ### Skills
 

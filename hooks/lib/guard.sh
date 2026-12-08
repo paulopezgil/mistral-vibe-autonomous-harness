@@ -25,9 +25,11 @@ GUARD_UNRESTRICTED_AGENTS=()
 S='[[:space:]]'
 # "git", optionally with -C <dir> / -c <k=v> options, then whitespace
 GIT="(^|[^[:alnum:]_.-])git(${S}+-[Cc]${S}*[^[:space:]]+)*${S}+"
-# The main agent (role "default") owns this branch on the remote: it may push
-# it and merge PRs into it (each merge still asks the human via "ask").
-# Override per project, e.g. GUARD_AGENT_OWNED_BRANCH=develop.
+# The main agent (role "default") owns this branch on the remote via PR merges
+# only: it may run gh pr merge --base <branch> (each merge still asks the
+# human via "ask"). Direct pushes to it are denied for every role — every
+# change to it must arrive as a PR. Override per project, e.g.
+# GUARD_AGENT_OWNED_BRANCH=develop.
 GUARD_AGENT_OWNED_BRANCH="${GUARD_AGENT_OWNED_BRANCH:-dev}"
 # Branches no agent may ever move on the remote (direct push or PR merge), not
 # even the main agent. Override per project, e.g.
@@ -293,10 +295,10 @@ _guard_readonly_shell() {
 # The default agent's shell is the builder's: full local permissions. Remote
 # rules: pushing feature branches and opening PRs to any base is allowed; the
 # main agent additionally owns GUARD_AGENT_OWNED_BRANCH (default dev) on the
-# remote — it may push it and merge PRs into it with an explicit --base, and
-# each merge asks the human. Pushes that could move a protected branch, delete
-# a remote branch, or force-push are denied; destructive gh calls (pr
-# close/lock, mutating gh api) ask for human approval. This includes
+# remote via PR merges only — gh pr merge --base dev with an explicit --base,
+# and each merge asks the human. Direct pushes to dev, pushes that could move
+# a protected branch, remote branch deletions, and force-pushes are denied;
+# destructive gh calls (pr close/lock, mutating gh api) ask for human approval. This includes
 # `vibe --agent builder "..."` and the init / spawn-builder scripts —
 # all local. Builders are still separate processes, never agents_spawn children,
 # so their session records itself as builder.
@@ -313,14 +315,14 @@ _SKILL_SCRIPT_RE="^((bash|sh)${S}+)?(\./)?\.vibe/skills/[a-z0-9_-]+/scripts/[a-z
 _branch_protected() { [[ "$1" =~ ${GUARD_PROTECTED_BRANCHES} ]]; }
 _branch_agent_owned() { [[ "$1" == "$GUARD_AGENT_OWNED_BRANCH" ]]; }
 
-# True when a git push could move a protected branch on the remote, delete a
-# remote branch, or force-push. The main agent (role "default") may also move
-# the agent-owned branch (GUARD_AGENT_OWNED_BRANCH, default dev); every other
-# role may not. Feature branches are freely pushable by builder and default.
-# Best effort like the rest of the shell matching (git aliases, sh -c bypass
-# it); branch protection on the protected branches is the real control.
+# True when a git push could move a protected branch or the agent-owned branch
+# on the remote, delete a remote branch, or force-push. No role may push those:
+# the agent-owned branch is reachable only via gh pr merge --base. Feature
+# branches are freely pushable by builder and default. Best effort like the
+# rest of the shell matching (git aliases, sh -c bypass it); branch protection
+# on the protected branches is the real control.
 _push_hits_protected() {
-    local cmd="$1" role="$2" tok t b
+    local cmd="$1" tok t b
     local -a toks args=()
     read -ra toks <<<"$cmd"
     # find the push subcommand (skip git global options like -C <dir>)
@@ -353,16 +355,14 @@ _push_hits_protected() {
         b="${b#+}"
         [[ "$b" == refs/heads/* ]] && b="${b#refs/heads/}"
         [[ "$b" == *:* ]] && b="${b#*:}"
-        if _branch_protected "$b"; then return 0; fi
-        if _branch_agent_owned "$b" && [[ "$role" != "default" ]]; then return 0; fi
+        if _branch_protected "$b" || _branch_agent_owned "$b"; then return 0; fi
         [[ "$t" == -* ]] || nonopts=$((nonopts + 1))
     done
     # bare "git push [remote]" pushes the current branch
     if (( nonopts <= 1 )); then
         local cur="${GUARD_BRANCH:-}"
         if [[ -n "$cur" ]]; then
-            if _branch_protected "$cur"; then return 0; fi
-            if _branch_agent_owned "$cur" && [[ "$role" != "default" ]]; then return 0; fi
+            if _branch_protected "$cur" || _branch_agent_owned "$cur"; then return 0; fi
         fi
     fi
     return 1
@@ -404,12 +404,12 @@ _guard_builder_shell() {
 
     # Remote operations. Local git (commit, merge, branch, even on protected
     # branches locally) is fully allowed. Pushing feature branches and opening
-    # PRs to any base is allowed. The main agent (role "default") may also push
-    # the agent-owned branch (dev); pushes that could move a protected branch,
-    # delete a remote branch, or force-push are denied for everyone.
+    # PRs to any base is allowed. Pushes that could move a protected branch or
+    # the agent-owned branch (dev — reachable only via gh pr merge --base dev),
+    # delete a remote branch, or force-push are denied for every role.
     if [[ "$cmd" =~ ${GIT}push(${S}|$) ]]; then
-        if _push_hits_protected "$cmd" "$role"; then
-            _deny "git push that could move a protected branch, delete a remote branch, or force-push is denied; the main agent may push only ${GUARD_AGENT_OWNED_BRANCH}, everyone else only feature branches"; return 1
+        if _push_hits_protected "$cmd"; then
+            _deny "git push that could move a protected branch or ${GUARD_AGENT_OWNED_BRANCH}, delete a remote branch, or force-push is denied; push feature branches and open PRs instead"; return 1
         fi
         _allow; return 0
     fi
