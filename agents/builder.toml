@@ -24,7 +24,8 @@ enabled_skills = ["dev-loop", "git", "backend", "database", "frontend", "pr-summ
 #     outside the working directory.
 #   - pre_tool hook (hooks.toml): local work is fully allowed (any local git,
 #     including on main or dev, and any local command, no approval prompt).
-#     Denied outright: writes outside the repository and to .vibe/ or .github/
+#     Denied outright: writes outside the repository, and to .vibe/hooks/,
+#     .vibe/hooks.toml, .vibe/config.toml or .github/
 #     (also via the shell). Remote operations (git push incl. --force/push to
 #     main/dev, gh pr merge, gh api merge/protection) are not prohibited but
 #     return an "ask" decision: a human approves each one. gh pr create is fine.

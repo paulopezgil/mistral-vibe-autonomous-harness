@@ -26,10 +26,9 @@ S='[[:space:]]'
 # "git", optionally with -C <dir> / -c <k=v> options, then whitespace
 GIT="(^|[^[:alnum:]_.-])git(${S}+-[Cc]${S}*[^[:space:]]+)*${S}+"
 # The main agent (role "default") owns this branch on the remote via PR merges
-# only: it may run gh pr merge --base <branch> (each merge still asks the
-# human via "ask"). Direct pushes to it are denied for every role — every
-# change to it must arrive as a PR. Override per project, e.g.
-# GUARD_AGENT_OWNED_BRANCH=develop.
+# only: it may run gh pr merge <n> (each merge still asks the human via "ask").
+# Direct pushes to it are denied for every role — every change to it must
+# arrive as a PR. Override per project, e.g. GUARD_AGENT_OWNED_BRANCH=develop.
 GUARD_AGENT_OWNED_BRANCH="${GUARD_AGENT_OWNED_BRANCH:-dev}"
 # Branches no agent may ever move on the remote (direct push or PR merge), not
 # even the main agent. Override per project, e.g.
@@ -129,40 +128,45 @@ _abs_path() {
 
 _has_dotdot() { [[ "$1" =~ (^|/)\.\.(/|$) ]]; }
 
-_touches_vibe() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.vibe(/|[[:space:]]|$) ]]; }
-
 # .github/workflows/ at the repository root: the one part of .github/ agents
 # may write, so CI can be authored in a fresh repo and the "passing CI" gate
 # can exist at all. Nested .github/ folders (pkg/.github/...) are not exempt.
 _is_ci_workflow_rel() { [[ "$(_lower "$1")" =~ ^\.github/workflows(/|$) ]]; }
 
-# .vibe/knowledge/ is the one OPEN subtree of .vibe/: every agent may read and
-# write the project knowledge base there (librarian pages today, other knowledge
-# types later). The rest of .vibe/ (agents, prompts, skills, hooks, config)
-# stays sealed for everyone.
-_is_knowledge_rel() { [[ "$(_lower "$1")" =~ ^\.vibe/knowledge(/|$) ]]; }
+# The sealed part of .vibe/ is not the whole folder, only the code that decides
+# the guard's own enforcement: hooks/ (the rules), hooks.toml (their wiring —
+# removing one block disables the guard) and config.toml (auto-approve,
+# outside_workdir, MCP servers). Everything else under .vibe/ (agents, prompts,
+# skills, knowledge, README) is project config, so every agent may read and
+# write it. Deliberate consequence: .vibe/skills/**/scripts/ is writable and the
+# shell check exempts skill scripts by path, so an agent can change what such a
+# script does without the guard ever seeing the commands it runs. Branch
+# protection on the remote is what still holds in that case.
+#
+# .vibe itself (the folder, not the tree) is sealed as well: deleting or moving
+# it would take hooks/ with it.
 
-# True when a command string mentions no protected config after its
-# .vibe/knowledge mentions are removed, i.e. it only touches the open subtree.
-_only_knowledge_touches() {
-    local l
-    l=$(_lower "$1")
-    l="${l//.vibe\/knowledge/}"
-    ! _touches_config "$l"
+# A sealed path mentioned anywhere in a shell command string, any case (macOS
+# file systems are case-insensitive, so .VIBE/ is the same folder). .github/ is
+# sealed as a whole; only .github/workflows/ writes are exempt (see below).
+_touches_sealed() {
+    local l; l=$(_lower "$1")
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.github(/|[[:space:]]|$) ]] && return 0
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.vibe([[:space:]]|$) ]] && return 0
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.vibe/hooks(/|\.toml|[[:space:]]|$) ]] && return 0
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.vibe/config\.toml([[:space:]]|$) ]] && return 0
+    return 1
 }
 
-# A shell command whose only protected mention is .github/workflows/ (and that
-# does not mention .vibe/) may write there; other .vibe//.github/ writes stay
-# denied. Best effort like the rest of the shell matching.
+# A shell command whose only sealed mention is .github/workflows/ may write
+# there; other .vibe//.github/ writes stay denied. Best effort like the rest of
+# the shell matching.
 _ci_workflow_write() {
     local l; l=$(_lower "$1")
     [[ "$l" =~ (^|[^[:alnum:]_-])\.github/workflows(/|[[:space:]]|$) ]] || return 1
-    ! _touches_vibe "$1"
+    _touches_sealed "${l//.github\/workflows/}" && return 1
+    return 0
 }
-
-# .vibe/ or .github/ as a path component, any case (macOS file systems are
-# case-insensitive, so .VIBE/ is the same folder).
-_touches_config() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.(vibe|github)(/|[[:space:]\"\']|$) ]]; }
 
 # True when the command can modify files: a redirect (>, >>) or a
 # file-mutating command. fd duplications (2>&1, &>) do not create files.
@@ -212,7 +216,8 @@ _guard_planner_write() {
 
 # The default agent (plain `vibe`) is the single user-facing agent. Like the
 # builder, it has full LOCAL permissions (any local command, any write in the
-# repo except .vibe/ and .github/); only remote operations ask for human
+# repo except the sealed paths: .vibe/hooks/, .vibe/hooks.toml,
+# .vibe/config.toml and .github/); only remote operations ask for human
 # approval. The workflow split (default coordinates, builder implements) is
 # convention in AGENTS.md, not a hook restriction.
 _guard_default_write() { _guard_builder_write "$1"; }
@@ -226,8 +231,8 @@ _guard_builder_write() {
         _deny "the builder can only write inside the repository ($root)"; return 1
     fi
     rel="${abs#"$root"/}"
-    if _touches_config "$rel" && ! _is_ci_workflow_rel "$rel" && ! _is_knowledge_rel "$rel"; then
-        _deny "the builder cannot write to .vibe/ or .github/ (except .vibe/knowledge/ and .github/workflows/ for CI); ask a human"; return 1
+    if _touches_sealed "$rel" && ! _is_ci_workflow_rel "$rel"; then
+        _deny "cannot write $rel: .vibe/hooks/, .vibe/hooks.toml, .vibe/config.toml and .github/ (except .github/workflows/ for CI) are sealed; ask a human"; return 1
     fi
     _allow
 }
@@ -295,8 +300,8 @@ _guard_readonly_shell() {
 # The default agent's shell is the builder's: full local permissions. Remote
 # rules: pushing feature branches and opening PRs to any base is allowed; the
 # main agent additionally owns GUARD_AGENT_OWNED_BRANCH (default dev) on the
-# remote via PR merges only — gh pr merge --base dev with an explicit --base,
-# and each merge asks the human. Direct pushes to dev, pushes that could move
+# remote via PR merges only — each gh pr merge asks the human to confirm the
+# PR targets dev. Direct pushes to dev, pushes that could move
 # a protected branch, remote branch deletions, and force-pushes are denied;
 # destructive gh calls (pr close/lock, mutating gh api) ask for human approval. This includes
 # `vibe --agent builder "..."` and the init / spawn-builder scripts —
@@ -355,8 +360,8 @@ _push_deleted_branches() {
 
 # True when a git push could move a protected branch or the agent-owned branch
 # on the remote, delete a remote branch, or force-push. No role may push those:
-# the agent-owned branch is reachable only via gh pr merge --base. Feature
-# branches are freely pushable by builder and default. Best effort like the
+# the agent-owned branch is reachable only via a PR merge. Feature branches are
+# freely pushable by builder and default. Best effort like the
 # rest of the shell matching (git aliases, sh -c bypass it); branch protection
 # on the protected branches is the real control.
 _push_hits_protected() {
@@ -410,10 +415,11 @@ _guard_builder_shell() {
     local cmd="$1" role="${2:-builder}" lcmd
     lcmd=$(_lower "$cmd")
 
-    # Skill scripts, as long as nothing else in the command touches .vibe/ or .github/.
+    # Skill scripts, as long as nothing else in the command touches a sealed
+    # path.
     # A single leading "cd <dir> && " is tolerated (agents often run scripts that
     # way); anything after the script still counts. This only exempts the command
-    # from the .vibe/ check below; the remote checks still run on the whole
+    # from the sealed-path check below; the remote checks still run on the whole
     # command. (Shell syntax stays allowed here: open-feature-pr.sh takes
     # --evidence "$(npm test 2>&1 | tail)".)
     local is_script=0 bare="$cmd"
@@ -423,28 +429,28 @@ _guard_builder_shell() {
     fi
     if [[ "$bare" =~ $_SKILL_SCRIPT_RE ]]; then
         local rest="${bare#"${BASH_REMATCH[0]}"}"
-        _touches_config "$rest" || is_script=1
+        _touches_sealed "$rest" || is_script=1
     fi
 
-    # Read-only commands may mention .vibe/ or .github/ (ls, cat, rg over them
-    # are safe) — allow them explicitly before the write check below.
+    # Read-only commands may mention sealed paths (ls, cat, rg over them are
+    # safe) — allow them explicitly before the write check below.
     if _guard_readonly_shell "$cmd" "builder" >/dev/null; then
         _allow; return 0
     fi
 
-    # .vibe/ and .github/ through the shell (cp, sed -i, mv, echo > ...): deny
-    # only commands that both mention them and can write; a bare mention
-    # (cd .vibe, echo, a commit message) is allowed. Writing CI under
-    # .github/workflows/ is allowed so a fresh repo can get a passing-CI gate.
-    if (( ! is_script )) && ! _only_knowledge_touches "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
-        _deny "cannot change .vibe/ or .github/ (except .vibe/knowledge/ and .github/workflows/ for CI) through the shell; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh or use write_file/edit, otherwise ask a human"; return 1
+    # Sealed paths through the shell (cp, sed -i, mv, echo > ...): deny only
+    # commands that both mention them and can write; a bare mention (cd .vibe,
+    # echo, a commit message) is allowed. Writing CI under .github/workflows/
+    # is allowed so a fresh repo can get a passing-CI gate.
+    if (( ! is_script )) && _touches_sealed "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
+        _deny "cannot change .vibe/hooks/, .vibe/hooks.toml, .vibe/config.toml or .github/ (except .github/workflows/ for CI) through the shell; use write_file/edit, otherwise ask a human"; return 1
     fi
 
     # Remote operations. Local git (commit, merge, branch, even on protected
     # branches locally) is fully allowed. Pushing feature branches and opening
     # PRs to any base is allowed. Pushes that could move a protected branch or
-    # the agent-owned branch (dev — reachable only via gh pr merge --base dev),
-    # delete a remote branch, or force-push are denied for every role.
+    # the agent-owned branch (dev — reachable only via a PR merge), delete a
+    # remote branch, or force-push are denied for every role.
     if [[ "$cmd" =~ ${GIT}push(${S}|$) ]]; then
         # Deleting remote branches: never protected/agent-owned ones; deleting
         # merged sub-branches of the agent-owned branch is a main-agent-only
@@ -477,22 +483,27 @@ _guard_builder_shell() {
         fi
     fi
     if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+merge(${S}|$) ]]; then
-        # Agent merges are allowed only into the agent-owned branch, only by
-        # the main agent, and only with an explicit --base; each one still
-        # asks the human. Merging into any other branch (or with no --base)
-        # is denied for agents.
-        local base="" j t
-        local -a merge_toks
-        read -ra merge_toks <<<"$cmd"
-        for (( j=0; j<${#merge_toks[@]}; j++ )); do
-            t="${merge_toks[j]}"
-            if [[ "$t" == "--base" && $((j+1)) -lt ${#merge_toks[@]} ]]; then base="${merge_toks[j+1]}"; fi
-            [[ "$t" == --base=* ]] && base="${t#--base=}"
-        done
-        if [[ "$role" == "default" && "$base" == "$GUARD_AGENT_OWNED_BRANCH" ]]; then
-            _ask "gh pr merge --base $GUARD_AGENT_OWNED_BRANCH (agent-owned branch) — human approval required; show the human a short bulleted PR summary first"; return 2
+        # gh pr merge has no --base flag: a PR's base is fixed when the PR is
+        # created (gh pr create --base <branch>), so the guard cannot read the
+        # merge target from the command line. It gates the merge instead: only
+        # the main agent may merge, every merge asks the human, and the paths
+        # that would merge unattended or bypass protection are denied.
+        if [[ "$lcmd" =~ (^|[[:space:]])(--help|-h)([[:space:]]|$) ]]; then
+            _allow; return 0
         fi
-        _deny "agents may merge only into $GUARD_AGENT_OWNED_BRANCH, only the main agent, with an explicit --base $GUARD_AGENT_OWNED_BRANCH (got '${base:-none}')"; return 1
+        if [[ "$lcmd" =~ (^|[[:space:]])(--admin|--auto)(=|[[:space:]]|$) ]]; then
+            _deny "agents may not merge with --admin or --auto: one bypasses branch protection, the other merges later with nobody watching"; return 1
+        fi
+        if [[ "$lcmd" =~ (^|[[:space:]])--base(=|[[:space:]]|$) ]]; then
+            _deny "gh pr merge has no --base flag (a PR's base is fixed at creation); merge with 'gh pr merge <n> --squash' and check the PR targets $GUARD_AGENT_OWNED_BRANCH"; return 1
+        fi
+        if [[ "$role" == "default" ]]; then
+            _ask "gh pr merge — human approval required; confirm the PR targets $GUARD_AGENT_OWNED_BRANCH (not a protected branch) and show the human a short bulleted PR summary first"; return 2
+        fi
+        _deny "only the main agent may merge PRs, and only PRs that target $GUARD_AGENT_OWNED_BRANCH; builders never merge"; return 1
+    fi
+    if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+edit([[:space:]]|$) && "$lcmd" =~ (^|[[:space:]])--base(=|[[:space:]]|$) ]]; then
+        _deny "agents may not retarget a PR's base branch; open the PR against the branch it belongs to ($GUARD_AGENT_OWNED_BRANCH)"; return 1
     fi
     if [[ "$lcmd" =~ (^|[^[:alnum:]_.-])gh${S}+pr${S}+(close|lock)(${S}|$) ]]; then
         _ask "gh pr close/lock — remote change, human approval required"; return 2
