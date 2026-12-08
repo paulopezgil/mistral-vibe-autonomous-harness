@@ -46,7 +46,6 @@ What they enforce, at a high level:
 
 * `/init` — run it once after installing (rerun it after updating `.vibe/`). It creates `docs/`, writes `AGENTS.md` (workflow + your project's commands and layout), and sets up `.gitignore`. It never commits.
 * `git` — branches and PRs via `start-branch.sh`, `spawn-builder.sh`, `open-feature-pr.sh`, plus the 6-part PR body in `references/pr-body.md`.
-* `dev-loop` — the Builder's working method: test-first (red → green → refactor, one Conventional Commit per behaviour), one hypothesis at a time when debugging, and a proof-of-done checklist (`references/verification.md`) before claiming anything works.
 * `backend` — API work: OpenAPI spec as source of truth (validated with `scripts/check-openapi.sh`), RFC 9457 problem-details errors, auth checked on every request, OpenTelemetry structured logs, and for FastAPI/FastMCP a thin-endpoints layout with logic in `services/<concept>/`, one function per file.
 * `database` — schema and queries: forward-only zero-downtime migrations (expand then contract, `CONCURRENTLY` indexes, rollback note each, linted with `scripts/lint-migrations.sh`), parameterized queries with no N+1, Postgres RLS and constraints.
 * `frontend` — UI work: small composable components with colocated tests, props over global state, no business logic in views, semantic HTML first, keyboard navigation and WCAG AA contrast.
