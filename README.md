@@ -56,7 +56,7 @@ What they enforce, at a high level:
 ### Agents
 
 - **`vibe` (default)** — the main agent you talk to: it plans and dispatches work.
-- **`vibe --agent builder "..."`** — a builder with full local access; it codes test-first, opens PRs, never merges.
+- **`vibe --agent builder "..."`** — a builder with full local access; its working method (test-first red→green→refactor, one-hypothesis debugging, proof-of-done checklist) is built into its prompt; it opens PRs, never merges.
 - **Subagents only** (not selectable with `--agent`) — `planner` (turns an issue into a plan), `explore` (research), `reviewer` (checks PRs), `librarian` (keeps the wiki current). `builder` is the only helper that is also a main agent, because the harness dispatches it as an isolated process in its own worktree.
 
 ### Memory

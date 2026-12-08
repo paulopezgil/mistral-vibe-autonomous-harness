@@ -26,6 +26,7 @@ The default agent (plain `vibe`, no `--agent`) is the single user-facing agent a
 | Schema, migrations, queries | `database` |
 | UI components, state, accessibility | `frontend` |
 | Writing code or fixing bugs (test-first, debugging, proof of done) | `dev-loop` |
+| Writing code or fixing bugs (test-first, debugging, proof of done) | builder agent prompt |
 | The 6-bullet PR body (what, why+issue, files, tests/evidence, risks, rollback) | `git` → `references/pr-body.md` |
 | Reading the wiki or recording/reading decisions (`.vibe/knowledge/`) | `knowledge` |
 
