@@ -2,7 +2,7 @@
 # Generate .vibe/knowledge/wiki/repo-map.md: a deterministic, token-budgeted map of
 # the repository (one block per source file with its key symbols and line numbers).
 #
-#   .vibe/skills/wiki/scripts/repo-map.sh [--output PATH] [--max-chars N]
+#   .vibe/skills/knowledge/scripts/repo-map.sh [--output PATH] [--max-chars N]
 #
 # Run from the project root, after branching and whenever source files change.
 # Parser preference: tree-sitter tags, then ctags, then a built-in grep-based
@@ -101,7 +101,7 @@ mkdir -p "$(dirname "$output")"
 {
     echo "# Repository map"
     echo
-    echo "Generated from commit \`$commit\` on $date by \`.vibe/skills/wiki/scripts/repo-map.sh\`."
+    echo "Generated from commit \`$commit\` on $date by \`.vibe/skills/knowledge/scripts/repo-map.sh\`."
     note="${#files[@]} source files, $total_syms symbols"
     if (( truncated > 0 )); then note="$note ($truncated files truncated at $max_chars chars)"; else note="$note (complete)"; fi
     echo "Do not edit by hand; regenerate. $note."

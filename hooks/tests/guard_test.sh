@@ -36,8 +36,8 @@ role default      default  builder
 role reviewer     reviewer builder
 role reviewer     reviewer ""
 role reviewer     reviewer default
-role wiki         wiki     ""
-role wiki         wiki     default
+role librarian         librarian     ""
+role librarian         librarian     default
 role explore      explore  builder
 role "unknown:"   ""       ""
 role "unknown:foo" foo     ""
@@ -141,24 +141,24 @@ check allow reviewer bash "gh issue comment 5 --body 'needs tests'"
 check deny  reviewer bash "gh pr close 5"
 check deny  reviewer bash "gh issue close 5"
 
-# ---- wiki
+# ---- librarian
 export GUARD_BRANCH=feat/1-x
-check allow wiki write_file ".vibe/knowledge/wiki/index.md"
-check allow wiki write_file ".vibe/knowledge/wiki/auth.md"
-check allow wiki write_file ".vibe/knowledge/notes/x.md"
-check allow wiki edit "/nonexistent/repo/.vibe/knowledge/wiki/repo-map.md"
-check deny  wiki write_file "docs/wiki/index.md"
-check deny  wiki write_file "docs/plans/1-x.md"
-check deny  wiki write_file "docs/adr/0001-x.md"
-check deny  wiki write_file "src/a.py"
-check deny  wiki write_file ".vibe/agents/wiki.toml"
-check deny  wiki write_file ".vibe/knowledge/wiki/../../x"
-check deny  wiki write_file "/etc/x"
-check allow wiki bash "rg -n refresh src"
-check allow wiki bash "git status"
-check deny  wiki bash "rm -rf src"
-check deny  wiki bash ".vibe/skills/wiki/scripts/repo-map.sh"
-check deny  wiki process_start "git status"
+check allow librarian write_file ".vibe/knowledge/wiki/index.md"
+check allow librarian write_file ".vibe/knowledge/wiki/auth.md"
+check allow librarian write_file ".vibe/knowledge/notes/x.md"
+check allow librarian edit "/nonexistent/repo/.vibe/knowledge/wiki/repo-map.md"
+check deny  librarian write_file "docs/wiki/index.md"
+check deny  librarian write_file "docs/plans/1-x.md"
+check deny  librarian write_file "docs/adr/0001-x.md"
+check deny  librarian write_file "src/a.py"
+check deny  librarian write_file ".vibe/agents/librarian.toml"
+check deny  librarian write_file ".vibe/knowledge/wiki/../../x"
+check deny  librarian write_file "/etc/x"
+check allow librarian bash "rg -n refresh src"
+check allow librarian bash "git status"
+check deny  librarian bash "rm -rf src"
+check deny  librarian bash ".vibe/skills/knowledge/scripts/repo-map.sh"
+check deny  librarian process_start "git status"
 
 # ---- explore
 check deny  explore write_file "docs/plans/1-x.md"
@@ -173,7 +173,7 @@ check allow builder write_file ".vibe/knowledge/wiki/auth.md"
 check deny  builder write_file "/etc/x"
 check deny  builder write_file ".vibe/hooks.toml"
 check deny  builder write_file ".VIBE/hooks.toml"
-check deny  builder write_file ".vibe/skills/wiki/SKILL.md"
+check deny  builder write_file ".vibe/skills/knowledge/SKILL.md"
 check deny  builder edit "pkg/.github/workflows/ci.yml"
 check allow builder bash "npm test"
 check allow builder bash "cat .github/workflows/ci.yml"
@@ -332,9 +332,9 @@ e2e allow "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"git
 e2e allow "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"git merge dev\"},$cwd,\"session_id\":\"B1\"}"
 e2e allow "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"cd .vibe\"},$cwd,\"session_id\":\"B1\"}"
 e2e deny  "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"rm -rf .vibe\"},$cwd,\"session_id\":\"B1\"}"
-echo '{"hook_event_name":"pre_llm","session_id":"W1","parent_session_id":"O1","agent_name":"wiki"}' | hook session-agent.sh
+echo '{"hook_event_name":"pre_llm","session_id":"W1","parent_session_id":"O1","agent_name":"librarian"}' | hook session-agent.sh
 e2e allow "{\"tool_name\":\"file_system.write_file\",\"tool_input\":{\"path\":\".vibe/knowledge/wiki/index.md\"},$cwd,\"session_id\":\"W1\",\"parent_session_id\":\"O1\"}"
-e2e deny  "{\"tool_name\":\"file_system.write_file\",\"tool_input\":{\"path\":\".vibe/skills/wiki/SKILL.md\"},$cwd,\"session_id\":\"W1\",\"parent_session_id\":\"O1\"}"
+e2e deny  "{\"tool_name\":\"file_system.write_file\",\"tool_input\":{\"path\":\".vibe/skills/knowledge/SKILL.md\"},$cwd,\"session_id\":\"W1\",\"parent_session_id\":\"O1\"}"
 e2e deny  "{\"tool_name\":\"file_system.write_file\",\"tool_input\":{\"path\":\"src/a.ts\"},$cwd,\"session_id\":\"W1\",\"parent_session_id\":\"O1\"}"
 e2e deny  "{\"tool_name\":\"file_system.bash\",\"tool_input\":{\"command\":\"rm -rf src\"},$cwd,\"session_id\":\"W1\",\"parent_session_id\":\"O1\"}"
 # subagent with no record of its own: parent's rules
