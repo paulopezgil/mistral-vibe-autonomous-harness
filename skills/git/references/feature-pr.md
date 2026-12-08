@@ -58,7 +58,7 @@ Adds POST /auth/refresh and token rotation.
 Opened by an agent. Into dev the main agent merges after human confirmation; other targets are human-only.
 ````
 
-What goes into `--evidence` is described in the dev-loop skill (`references/verification.md`).
+What goes into `--evidence` is the Builder's proof-of-done checklist (see the builder agent's prompt): test summary, check output, manual run — summary lines, not full logs.
 
 ## Merge strategy
 
