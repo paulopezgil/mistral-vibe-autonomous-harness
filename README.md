@@ -1,6 +1,6 @@
 # Mistral Vibe Autonomous Harness
 
-A drop-in `.vibe/` harness that makes Mistral Vibe fully autonomous in your project. The main agent stays in charge and gets a small set of tools — guard hooks, specialized subagents, reusable skills — instead of a rigid hard-coded process. A Git-based workflow (feature branches, PRs, human-only merges) is enforced on the remote; local work stays completely free.
+A drop-in `.vibe/` harness that makes Mistral Vibe fully autonomous in your project. The main agent stays in charge and gets a small set of tools — guard hooks, specialized subagents, reusable skills — instead of a rigid hard-coded process. A Git-based workflow (feature branches, PRs) is enforced on the remote: the main agent owns the `dev` branch (it may push it and merge PRs into it, with a human confirming each merge), while `main` and release branches stay human-only; local work stays completely free.
 
 ## Install
 
@@ -40,7 +40,7 @@ What they enforce, at a high level:
 
 - **Anything local is allowed** — commits, branches, tests, pushing feature branches, opening PRs. No permission pop-ups for day-to-day work.
 - **The harness itself is protected** — agents can't modify `.vibe/` or most of `.github/` (CI files under `.github/workflows/` are excepted, so a fresh repo can set up its own checks).
-- **`main` and `dev` on GitHub are protected** — pushes that could move them remotely are denied; merging, closing PRs/issues, and other remote changes always ask you first. Only humans merge PRs; branch protection on GitHub is the backstop.
+- **`dev` is owned by the main agent on the remote** — it may push `dev` and run `gh pr merge <n> --base dev`, but the guard turns every merge into an approval prompt for you (the agent shows you a short bulleted PR summary first). Pushes that could move `main` or release branches (`prod`, `staging`, `uat`, ... — configurable via `GUARD_PROTECTED_BRANCHES`), delete remote branches, or force-push are denied for everyone; agents may open PRs to any branch but only ever merge into `dev`. Branch protection on GitHub is the backstop: allow the agent on `dev`, require humans elsewhere.
 
 ### Skills
 

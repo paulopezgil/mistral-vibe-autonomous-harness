@@ -73,7 +73,7 @@ Both `main` and `dev` are protected:
 - ❌ No bypass for apps or bots
 - ❌ No branch deletion
 
-**Only humans merge.** Agents open PRs but never merge.
+**Only the main agent merges, and only into `dev`** (each merge asks a human to confirm). Builders and subagents open PRs but never merge; merges into `main` or release branches are human-only.
 
 ## Version numbering
 
