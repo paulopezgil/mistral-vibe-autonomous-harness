@@ -129,40 +129,45 @@ _abs_path() {
 
 _has_dotdot() { [[ "$1" =~ (^|/)\.\.(/|$) ]]; }
 
-_touches_vibe() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.vibe(/|[[:space:]]|$) ]]; }
-
 # .github/workflows/ at the repository root: the one part of .github/ agents
 # may write, so CI can be authored in a fresh repo and the "passing CI" gate
 # can exist at all. Nested .github/ folders (pkg/.github/...) are not exempt.
 _is_ci_workflow_rel() { [[ "$(_lower "$1")" =~ ^\.github/workflows(/|$) ]]; }
 
-# .vibe/knowledge/ is the one OPEN subtree of .vibe/: every agent may read and
-# write the project knowledge base there (librarian pages today, other knowledge
-# types later). The rest of .vibe/ (agents, prompts, skills, hooks, config)
-# stays sealed for everyone.
-_is_knowledge_rel() { [[ "$(_lower "$1")" =~ ^\.vibe/knowledge(/|$) ]]; }
+# The sealed part of .vibe/ is not the whole folder, only the code that decides
+# the guard's own enforcement: hooks/ (the rules), hooks.toml (their wiring —
+# removing one block disables the guard) and config.toml (auto-approve,
+# outside_workdir, MCP servers). Everything else under .vibe/ (agents, prompts,
+# skills, knowledge, README) is project config, so every agent may read and
+# write it. Deliberate consequence: .vibe/skills/**/scripts/ is writable and the
+# shell check exempts skill scripts by path, so an agent can change what such a
+# script does without the guard ever seeing the commands it runs. Branch
+# protection on the remote is what still holds in that case.
+#
+# .vibe itself (the folder, not the tree) is sealed as well: deleting or moving
+# it would take hooks/ with it.
 
-# True when a command string mentions no protected config after its
-# .vibe/knowledge mentions are removed, i.e. it only touches the open subtree.
-_only_knowledge_touches() {
-    local l
-    l=$(_lower "$1")
-    l="${l//.vibe\/knowledge/}"
-    ! _touches_config "$l"
+# A sealed path mentioned anywhere in a shell command string, any case (macOS
+# file systems are case-insensitive, so .VIBE/ is the same folder). .github/ is
+# sealed as a whole; only .github/workflows/ writes are exempt (see below).
+_touches_sealed() {
+    local l; l=$(_lower "$1")
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.github(/|[[:space:]]|$) ]] && return 0
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.vibe([[:space:]]|$) ]] && return 0
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.vibe/hooks(/|\.toml|[[:space:]]|$) ]] && return 0
+    [[ "$l" =~ (^|[^[:alnum:]_-])\.vibe/config\.toml([[:space:]]|$) ]] && return 0
+    return 1
 }
 
-# A shell command whose only protected mention is .github/workflows/ (and that
-# does not mention .vibe/) may write there; other .vibe//.github/ writes stay
-# denied. Best effort like the rest of the shell matching.
+# A shell command whose only sealed mention is .github/workflows/ may write
+# there; other .vibe//.github/ writes stay denied. Best effort like the rest of
+# the shell matching.
 _ci_workflow_write() {
     local l; l=$(_lower "$1")
     [[ "$l" =~ (^|[^[:alnum:]_-])\.github/workflows(/|[[:space:]]|$) ]] || return 1
-    ! _touches_vibe "$1"
+    _touches_sealed "${l//.github\/workflows/}" && return 1
+    return 0
 }
-
-# .vibe/ or .github/ as a path component, any case (macOS file systems are
-# case-insensitive, so .VIBE/ is the same folder).
-_touches_config() { [[ "$(_lower "$1")" =~ (^|[^[:alnum:]_-])\.(vibe|github)(/|[[:space:]\"\']|$) ]]; }
 
 # True when the command can modify files: a redirect (>, >>) or a
 # file-mutating command. fd duplications (2>&1, &>) do not create files.
@@ -212,7 +217,8 @@ _guard_planner_write() {
 
 # The default agent (plain `vibe`) is the single user-facing agent. Like the
 # builder, it has full LOCAL permissions (any local command, any write in the
-# repo except .vibe/ and .github/); only remote operations ask for human
+# repo except the sealed paths: .vibe/hooks/, .vibe/hooks.toml,
+# .vibe/config.toml and .github/); only remote operations ask for human
 # approval. The workflow split (default coordinates, builder implements) is
 # convention in AGENTS.md, not a hook restriction.
 _guard_default_write() { _guard_builder_write "$1"; }
@@ -226,8 +232,8 @@ _guard_builder_write() {
         _deny "the builder can only write inside the repository ($root)"; return 1
     fi
     rel="${abs#"$root"/}"
-    if _touches_config "$rel" && ! _is_ci_workflow_rel "$rel" && ! _is_knowledge_rel "$rel"; then
-        _deny "the builder cannot write to .vibe/ or .github/ (except .vibe/knowledge/ and .github/workflows/ for CI); ask a human"; return 1
+    if _touches_sealed "$rel" && ! _is_ci_workflow_rel "$rel"; then
+        _deny "cannot write $rel: .vibe/hooks/, .vibe/hooks.toml, .vibe/config.toml and .github/ (except .github/workflows/ for CI) are sealed; ask a human"; return 1
     fi
     _allow
 }
@@ -410,10 +416,11 @@ _guard_builder_shell() {
     local cmd="$1" role="${2:-builder}" lcmd
     lcmd=$(_lower "$cmd")
 
-    # Skill scripts, as long as nothing else in the command touches .vibe/ or .github/.
+    # Skill scripts, as long as nothing else in the command touches a sealed
+    # path.
     # A single leading "cd <dir> && " is tolerated (agents often run scripts that
     # way); anything after the script still counts. This only exempts the command
-    # from the .vibe/ check below; the remote checks still run on the whole
+    # from the sealed-path check below; the remote checks still run on the whole
     # command. (Shell syntax stays allowed here: open-feature-pr.sh takes
     # --evidence "$(npm test 2>&1 | tail)".)
     local is_script=0 bare="$cmd"
@@ -423,21 +430,21 @@ _guard_builder_shell() {
     fi
     if [[ "$bare" =~ $_SKILL_SCRIPT_RE ]]; then
         local rest="${bare#"${BASH_REMATCH[0]}"}"
-        _touches_config "$rest" || is_script=1
+        _touches_sealed "$rest" || is_script=1
     fi
 
-    # Read-only commands may mention .vibe/ or .github/ (ls, cat, rg over them
-    # are safe) — allow them explicitly before the write check below.
+    # Read-only commands may mention sealed paths (ls, cat, rg over them are
+    # safe) — allow them explicitly before the write check below.
     if _guard_readonly_shell "$cmd" "builder" >/dev/null; then
         _allow; return 0
     fi
 
-    # .vibe/ and .github/ through the shell (cp, sed -i, mv, echo > ...): deny
-    # only commands that both mention them and can write; a bare mention
-    # (cd .vibe, echo, a commit message) is allowed. Writing CI under
-    # .github/workflows/ is allowed so a fresh repo can get a passing-CI gate.
-    if (( ! is_script )) && ! _only_knowledge_touches "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
-        _deny "cannot change .vibe/ or .github/ (except .vibe/knowledge/ and .github/workflows/ for CI) through the shell; run skill scripts from the project root as .vibe/skills/<skill>/scripts/<name>.sh or use write_file/edit, otherwise ask a human"; return 1
+    # Sealed paths through the shell (cp, sed -i, mv, echo > ...): deny only
+    # commands that both mention them and can write; a bare mention (cd .vibe,
+    # echo, a commit message) is allowed. Writing CI under .github/workflows/
+    # is allowed so a fresh repo can get a passing-CI gate.
+    if (( ! is_script )) && _touches_sealed "$cmd" && _config_write_signal "$cmd" && ! _ci_workflow_write "$cmd"; then
+        _deny "cannot change .vibe/hooks/, .vibe/hooks.toml, .vibe/config.toml or .github/ (except .github/workflows/ for CI) through the shell; use write_file/edit, otherwise ask a human"; return 1
     fi
 
     # Remote operations. Local git (commit, merge, branch, even on protected

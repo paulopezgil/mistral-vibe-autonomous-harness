@@ -11,7 +11,7 @@ description: >
 
 # Knowledge Skill
 
-`.vibe/knowledge/` is the project's LLM-facing memory (the one subtree of `.vibe/` every agent may write; the rest of `.vibe/` is sealed by the pre-tool guard). Commit it — some projects `.gitignore` parts of `.vibe/`, never ignore `.vibe/knowledge/`. Two kinds of knowledge:
+`.vibe/knowledge/` is the project's LLM-facing memory (every agent may write it — the pre-tool guard seals only `.vibe/hooks/`, `.vibe/hooks.toml` and `.vibe/config.toml`). Commit it — some projects `.gitignore` parts of `.vibe/`, never ignore `.vibe/knowledge/`. Two kinds of knowledge:
 
 - **`wiki/`** — a small, curated wiki agents read instead of re-exploring the codebase: a generated `repo-map.md` (deterministic structure map) plus `index.md` and topic pages (LLM-curated prose with `path:line` citations and "verified at" stamps).
 - **`decisions/`** — decisions made by the human with the main agent, one file per decision.

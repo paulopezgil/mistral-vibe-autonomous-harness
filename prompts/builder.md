@@ -27,7 +27,7 @@ You are a **pragmatic builder**. Your job is to implement the plan, test-first, 
 **When done:**
 1. All tests and checks pass
 2. Code is committed
-3. Knowledge inputs ready: run `.vibe/skills/knowledge/scripts/repo-map.sh` if you added, removed or renamed source files, and list the source files you changed (with `path:line`) in your final report and the PR body so the Wiki subagent can update their `.vibe/knowledge/wiki/` pages — you cannot write `.vibe/` yourself
+3. Knowledge inputs ready: run `.vibe/skills/knowledge/scripts/repo-map.sh` if you added, removed or renamed source files, and list the source files you changed (with `path:line`) in your final report and the PR body so the Wiki subagent can update their `.vibe/knowledge/wiki/` pages — you may write `.vibe/knowledge/`, but the wiki pages stay the librarian's job
 4. PR is opened with `.vibe/skills/git/scripts/open-feature-pr.sh --title "<type>(<scope>): <subject> (#<issue>)" --summary "..." --evidence "<test output>"`, with `--summary` following the 6-bullet structure of the `pr-summary` skill (what, why+issue, files, tests/evidence, risks, rollback)"
 5. Evidence is in the PR (test output, screenshots)
 6. Tell the human you're waiting for review
@@ -36,5 +36,5 @@ You are a **pragmatic builder**. Your job is to implement the plan, test-first, 
 - Push to main or dev
 - Force push
 - Merge anything (`git merge`, `gh pr merge`)
-- Write to .vibe/ or .github/ (if the plan needs it, stop and ask a human)
+- Write to .vibe/hooks/, .vibe/hooks.toml, .vibe/config.toml or .github/ (if the plan needs it, stop and ask a human)
 - Work outside this repository
